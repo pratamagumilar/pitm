@@ -1,0 +1,170 @@
+import 'dotenv/config'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import test from 'node:test'
+import { db } from '../server/utils/db.ts'
+import { makePasswordHash } from '../server/utils/password.ts'
+import { emptyRabDraft, rabSubtotal, rabTaxSummary } from '../shared/rab.ts'
+
+test('login, isolasi draf, simpan ulang, dan edit bersamaan', async (t) => {
+  const base = new URL(process.env.PITM_TEST_URL || 'http://127.0.0.1:3000')
+  const database = new URL(process.env.DATABASE_URL)
+  const localHosts = ['localhost', '127.0.0.1', '[::1]']
+  assert.ok(localHosts.includes(base.hostname) && localHosts.includes(database.hostname), 'Gunakan server dan database lokal.')
+
+  const client = db()
+  const users = []
+  t.after(async () => {
+    try {
+      await client.rabDraft.deleteMany({ where: { creatorId: { in: users } } })
+      await client.user.deleteMany({ where: { id: { in: users } } })
+    } finally {
+      await client.$disconnect()
+    }
+  })
+
+  const password = randomUUID()
+  const passwordHash = await makePasswordHash(password)
+  async function createUser(role) {
+    const account = await client.user.create({ data: { email: `${randomUUID()}@example.test`, name: role, role, passwordHash } })
+    users.push(account.id)
+    return account
+  }
+
+  async function request(path, status, { cookie, method, body } = {}) {
+    const headers = new Headers()
+    if (cookie) headers.set('cookie', cookie)
+    if (body) headers.set('content-type', 'application/json')
+    const response = await fetch(new URL(path, base), { headers, method, body: body && JSON.stringify(body), redirect: 'manual' })
+    assert.equal(response.status, status, `${method || 'GET'} ${path}: expected ${status}, got ${response.status}`)
+    return response
+  }
+
+  async function login(email, secret = password, expected = 200) {
+    const response = await request('/api/auth/login', expected, { method: 'POST', body: { email, password: secret } })
+    return response.headers.getSetCookie().findLast(value => value.startsWith('nuxt-auth-session='))?.split(';')[0]
+  }
+
+  await request('/', 302)
+  await request('/rab', 302)
+  await request('/api/rab', 401)
+  const owner = await createUser('ADMIN')
+  const other = await createUser('ADMIN')
+  const approver = await createUser('OPERASIONAL')
+  await login(owner.email, 'wrong-password', 401)
+  const cookie = await login(owner.email)
+  const otherCookie = await login(other.email)
+  const approverCookie = await login(approver.email)
+  assert.ok(cookie && otherCookie && approverCookie, 'Cookies sesi harus dibuat saat login berhasil.')
+  await request('/api/rab', 403, { cookie: approverCookie })
+  await request('/rab', 302, { cookie: approverCookie })
+  const approverHome = await (await request('/', 200, { cookie: approverCookie })).text()
+  assert.match(approverHome, /Menu utama/)
+  assert.doesNotMatch(approverHome, /Draf RAB terbaru/)
+
+  const id = randomUUID()
+  const oldId = randomUUID()
+  await client.rabDraft.create({ data: {
+    id: oldId, creatorId: owner.id, title: 'Draf format awal', notes: '',
+    items: { create: [{ position: 0, kind: 'LEGACY', name: 'Kabel lama', unit: 'm', quantity: '2', unitPrice: '80' }] },
+  } })
+  const oldDraft = await (await request(`/api/rab/${oldId}`, 200, { cookie })).json()
+  assert.deepEqual(oldDraft.legacy, [{ name: 'Kabel lama', unit: 'm', quantity: '2', unitPrice: '80' }])
+  assert.deepEqual(oldDraft.works, [])
+  await request(`/api/rab/${oldId}`, 200, { method: 'PUT', cookie, body: { version: oldDraft.version, draft: oldDraft } })
+  const reopened = await (await request(`/api/rab/${oldId}`, 200, { cookie })).json()
+  assert.deepEqual(reopened.legacy, oldDraft.legacy)
+
+  const pltd = { code: 'PLTD', name: '', unit: '1.500 kVA', quantity: '1,025', unitPrice: '100' }
+  const draft = {
+    ...emptyRabDraft(), title: 'Panel uji', location: 'Bandung', ppn: '11,5',
+    works: [
+      { code: 'PENGUJIAN', items: [pltd, { ...pltd, unit: '250 kVA', unitPrice: '' }] },
+      { code: 'KOMISIONING', items: [{ ...pltd, code: 'LAINNYA', name: 'Instalasi uji' }] },
+    ],
+    nidi: [{ ...pltd, code: 'PLTS', unitPrice: '70' }, { ...pltd, code: 'LAINNYA', name: 'Instalasi NIDI', unitPrice: '90' }],
+  }
+  draft.variable.TRANSPORT = { unit: 'Ls', quantity: '1', unitPrice: '0' }
+  assert.equal(rabSubtotal([pltd]), 'Rp 102,5')
+  assert.deepEqual(rabTaxSummary([pltd], draft.ppn), { tax: 'Rp 11,7875', total: 'Rp 114,2875' })
+  assert.deepEqual(rabTaxSummary([pltd], ''), { tax: 'Rp 0', total: 'Rp 102,5' })
+  assert.equal(rabTaxSummary([pltd], '100,01'), null)
+  const create = { method: 'POST', cookie, body: { id, draft } }
+  await request('/api/rab', 201, create)
+  await request('/api/rab', 200, create)
+  await request('/api/rab', 409, { ...create, body: { id, draft: { ...draft, ppn: '0' } } })
+  await request('/api/rab', 400, { ...create, body: { id, draft: { ...draft, ppn: '-1' } } })
+  await request('/api/rab', 400, { ...create, body: { id, draft: { ...draft, ppn: '100.01' } } })
+  await request('/api/rab', 409, { ...create, body: { id, draft: { ...draft, title: 'Isi berbeda' } } })
+  await request('/api/rab', 409, { ...create, body: { id, draft: { ...draft, nidi: [] } } })
+  await request('/api/rab', 400, { ...create, body: { id, draft: { ...draft, nidi: [{ ...pltd, code: 'INVALID' }] } } })
+  await request(`/api/rab/${id}`, 404, { cookie: otherCookie })
+  const list = await (await request('/api/rab', 200, { cookie })).json()
+  assert.deepEqual(list.entries.map(item => item.id), [id, oldId])
+  const home = await (await request('/', 200, { cookie })).text()
+  assert.match(home, /Draf RAB terbaru/)
+  assert.match(home, /Panel uji/)
+  const listPage = await (await request('/rab', 200, { cookie })).text()
+  assert.match(listPage, /Menu utama/)
+  assert.match(listPage, /Panel uji/)
+  assert.match(listPage, /<th\b[^>]*>Aksi<\/th>/)
+  assert.match(listPage, /aria-label="Edit Panel uji"/)
+  assert.match(listPage, /aria-label="Hapus Panel uji"/)
+  const page = await (await request(`/rab/${id}`, 200, { cookie })).text()
+  assert.match(page, /Panel uji/)
+
+  const responseCodes = await Promise.all(['Edit A', 'Edit B'].map(title => fetch(new URL(`/api/rab/${id}`, base), {
+    method: 'PUT',
+    headers: { cookie, 'content-type': 'application/json' },
+    body: JSON.stringify({ version: 1, draft: { ...draft, title, works: draft.works.slice(0, 1) } }),
+  }).then(response => response.status)))
+  assert.deepEqual(responseCodes.sort(), [200, 409])
+
+  const logout = await request('/api/_auth/session', 200, { method: 'DELETE', cookie })
+  assert.ok(logout.headers.getSetCookie().some(value => value.startsWith('nuxt-auth-session=;')))
+  const nextSession = await login(owner.email)
+  const saved = await (await request(`/api/rab/${id}`, 200, { cookie: nextSession })).json()
+  assert.equal(saved.version, 2)
+  assert.match(saved.title, /^Edit [AB]$/)
+  assert.equal(saved.location, 'Bandung')
+  assert.equal(saved.ppn, '11.5')
+  assert.equal(oldDraft.ppn, '')
+  assert.equal(saved.works.length, 1)
+  assert.equal(saved.works[0].items[0].quantity, '1.025')
+  assert.equal(saved.works[0].items[1].unitPrice, '')
+  assert.deepEqual(saved.nidi.map(item => [item.code, item.unitPrice]), [['PLTS', '70'], ['LAINNYA', '90']])
+  assert.equal(saved.nidi[1].name, 'Instalasi NIDI')
+  assert.equal(saved.variable.TRANSPORT.unitPrice, '0')
+  assert.equal(saved.variable.IUPTLS.unitPrice, '')
+
+  const removal = { method: 'DELETE', body: { version: saved.version } }
+  await request(`/api/rab/${id}`, 404, { ...removal, cookie: otherCookie })
+  await request(`/api/rab/${id}`, 403, { ...removal, cookie: approverCookie })
+  await request(`/api/rab/${id}`, 409, { ...removal, cookie: nextSession, body: { version: 1 } })
+  await request(`/api/rab/${id}`, 204, { ...removal, cookie: nextSession })
+  await request(`/api/rab/${id}`, 404, { cookie: nextSession })
+  assert.equal(await client.rabWork.count({ where: { draftId: id } }), 0)
+  assert.equal(await client.rabItem.count({ where: { draftId: id } }), 0)
+
+  const extras = Array.from({ length: 10 }, (_, index) => ({
+    id: randomUUID(), creatorId: owner.id, title: `Draf halaman ${index + 1}`, notes: '',
+    createdAt: new Date(Date.now() + index + 1),
+  }))
+  await client.rabDraft.createMany({ data: extras })
+  const first = await (await request('/api/rab?page=1', 200, { cookie: nextSession })).json()
+  assert.equal(first.totalPages, 2)
+  assert.equal(first.total, 11)
+  assert.equal(first.offset, 0)
+  assert.deepEqual(first.entries.map(entry => entry.id), extras.slice().reverse().map(entry => entry.id))
+  const second = await (await request('/api/rab?page=2', 200, { cookie: nextSession })).json()
+  assert.equal(second.offset, 10)
+  assert.deepEqual(second.entries.map(entry => entry.id), [oldId])
+  const secondPage = await (await request('/rab?page=2', 200, { cookie: nextSession })).text()
+  assert.match(secondPage, /<td\b[^>]*class="rab-row-number"[^>]*>11<\/td>/)
+  assert.match(secondPage, /aria-current="page" aria-label="Halaman 2"/)
+  await request('/api/rab?page=0', 400, { cookie: nextSession })
+  await request(`/api/rab/${oldId}`, 204, { ...removal, cookie: nextSession, body: { version: reopened.version } })
+  const clamped = await (await request('/api/rab?page=2', 200, { cookie: nextSession })).json()
+  assert.equal(clamped.page, 1)
+  assert.equal(clamped.totalPages, 1)
+})
