@@ -4,7 +4,7 @@
 
 ## Latar belakang dan tujuan
 
-Aplikasi internal ini mendigitalisasi pembuatan Rencana Anggaran Biaya (RAB), persetujuan internal, dan pembuatan Surat Penawaran Harga. MVP 1 mendukung pengajuan ulang ketika RAB ditolak atau perlu berubah setelah negosiasi, serta menjaga penawaran lama tetap dapat diakses.
+Aplikasi internal ini mendigitalisasi pembuatan Rencana Anggaran Biaya (RAB), persetujuan internal, dan penerbitan Surat Penawaran Harga. Pengajuan ulang dapat dilakukan setelah penolakan internal atau setelah revisi karena negosiasi dengan klien.
 
 ## Pengguna
 
@@ -21,7 +21,7 @@ Operasional dan Direksi adalah dua role internal. Satu persetujuan dari salah sa
 | Area | Hasil yang dibutuhkan |
 | --- | --- |
 | RAB | Admin dapat menyimpan, membuka kembali, dan merevisi draf. Satu RAB dapat memuat beberapa jenis pekerjaan/layanan, masing-masing dengan satu blok Fixed Cost dan item yang ditambahkan sesuai kebutuhan. Satu bagian Variable Cost berlaku untuk seluruh RAB: NIDI punya rincian dinamis; baris lain tampil tetap dan opsional. Format report RAB masih terbuka. |
-| Approval RAB | RAB yang diajukan dapat disetujui atau ditolak. Alasan penolakan opsional. RAB yang ditolak dapat direvisi dan diajukan ulang. |
+| Approval RAB | RAB menampilkan status **On Review** setelah diajukan dan tidak bisa diedit saat menunggu. Operasional dan Direksi melihat antrean yang sama. Satu persetujuan cukup. Alasan penolakan opsional; Admin dapat mengedit RAB yang ditolak dan mengajukannya kembali. |
 | Penawaran | Admin membuat PDF Surat Penawaran Harga dari versi RAB yang disetujui dan melengkapi informasi penawaran. Bila negosiasi mengubah RAB, versi revisi harus disetujui sebelum penawaran baru dibuat. PDF yang telah terbit tetap bisa dilihat dan diunduh ulang. |
 | Pilihan Job Order | Job Order tetap terlihat pada pilihan pembuatan dokumen. Form, pengajuan, dan mekanisme bypass Job Order ditunda karena alurnya belum disepakati. |
 | Identitas pelaku | Catat pembuat RAB, pemberi persetujuan, dan pembuat penawaran. |
@@ -44,7 +44,7 @@ Perkiraan awal sekitar **lima pengguna**. Data diperkirakan tumbuh selama bertah
 
 ## Status implementasi saat ini
 
-MVP 1 belum selesai. Yang sudah tersedia adalah login akun internal, Beranda dan navigasi, serta pembuatan, pengeditan, dan penghapusan **draf RAB**. Form mencakup Fixed Cost, Variable Cost, dan PPN persentase. Pengajuan RAB, persetujuan atau penolakan, revisi setelah keputusan, report RAB, dan PDF penawaran **belum tersedia**.
+MVP 1 mencakup pengelolaan draf, pengajuan, keputusan Operasional/Direksi, revisi RAB dan pengajuan ulang, serta draf, pratinjau, penerbitan, dan riwayat PDF penawaran per RAB. Report RAB dan layar riwayat approval lengkap belum tersedia.
 
 Untuk sementara, Admin hanya dapat melihat dan mengelola draf yang dibuatnya sendiri. Ini adalah pembatasan implementasi awal, bukan keputusan final hak akses (`Q-004`). Beranda saat ini hanya menampilkan draf terbaru dan alur; metrik dashboard roadmap tetap ditunda.
 
@@ -62,13 +62,17 @@ Untuk sementara, Admin hanya dapat melihat dan mengelola draf yang dibuatnya sen
 | DEC-016 | Fixed Cost dan NIDI memakai 19 pilihan rincian instalasi dari contoh form RAB dan opsi Lainnya untuk uraian yang belum ada di katalog. |
 | DEC-017 | Harga satuan NIDI diisi per baris rincian. |
 | DEC-018 | Draf mendukung isian PPN opsional berupa persentase yang memengaruhi total. Setelah penyimpanan berhasil, Admin kembali ke Daftar RAB dan melihat pesan keberhasilan. |
+| DEC-019 | Tahap approval memakai antrean bersama dan status **On Review**. Form tetap opsional saat diajukan. RAB yang ditolak bisa diedit dan diajukan ulang. Alur revisi setelah persetujuan serta tampilan riwayat ditunda; desain data perlu mendukung penyimpanan versi dan keputusannya. |
+| DEC-020 | Kedua role approver boleh menolak; keputusan pertama yang tersimpan berlaku. Tidak ada tarik pengajuan atau hapus saat **On Review**. |
+| DEC-021 | Penawaran diedit di aplikasi, ditinjau lewat pratinjau, lalu diterbitkan sebagai PDF. Rincian, harga, dan PPN berasal dari versi RAB yang disetujui. Admin menentukan DP dan sistem menghitung pelunasan untuk isi surat; transaksi pembayaran, pengiriman, dan respons klien berada di luar fitur Penawaran. |
+| DEC-022 | Nomor penawaran sementara mengikuti `nomor/11/PITM-BDG/bulan-romawi/tahun`, dengan urutan terus naik dan tanggal terbit WIB. Nomor awal produksi dan format final masih terbuka. |
+| DEC-023 | Koreksi data surat dapat diterbitkan dari versi RAB yang sama tanpa approval ulang. Perubahan rincian/harga harus melalui revisi dan persetujuan ulang. Setiap PDF terbit dipertahankan. |
 
 ## Keputusan terbuka
 
-- **RAB:** daftar jenis pekerjaan final, field wajib saat pengajuan, tarif PPN otomatis dan pembulatan resmi, format report, dan penomoran jika diperlukan.
-- **Penawaran:** contoh PDF resmi, daftar field tambahan dan sumbernya, format penomoran, serta kapan PDF dianggap terbit.
-- **Hak akses:** siapa yang boleh menolak serta siapa yang dapat melihat setiap RAB dan melihat atau mengunduh penawaran.
-- **Perilaku alur:** perubahan saat RAB menunggu keputusan, tindakan internal yang saling bertentangan, dan apakah satu versi RAB boleh dipakai untuk beberapa penawaran.
+- **RAB:** form dan alur yang berjalan tetap digunakan untuk sementara. Perubahan berikutnya menunggu rincian kebutuhan; daftar jenis pekerjaan final, tarif PPN otomatis dan pembulatan resmi, format report, serta penomoran jika diperlukan masih terbuka.
+- **Penawaran:** verifikasi akhir format PDF, format penomoran final, dan nomor awal produksi. Sampel Google Docs menjadi acuan saat ini.
+- **Hak akses:** akses reviewer ke pengajuan yang sudah diputuskan dan hak akses penawaran di luar Admin pemilik RAB.
 
 Contoh dokumen dibutuhkan untuk memfinalkan form dan keluaran. Alur yang sudah dikonfirmasi dapat direview lebih dulu.
 

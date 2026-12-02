@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 export const maxRabItems = 200
 export const maxRabWorks = 30
+export const rabStatusLabels = { DRAFT: 'Draf', ON_REVIEW: 'On Review', APPROVED: 'Disetujui', REJECTED: 'Ditolak', REVISION: 'Revisi' } as const
 
 // ponytail: maintain one shared catalog in code; move it to a master table when users need to manage options.
 export const services = {
@@ -56,7 +57,7 @@ export const rabDraftSchema = z.object({
   location: z.string().trim().max(160),
   notes: z.string().trim().max(2000),
   ppn: z.string().trim().regex(/^(?:100(?:[.,]0{1,2})?|\d{1,2}(?:[.,]\d{1,2})?)?$/).optional().transform(value => (value ?? '').replace(',', '.')),
-  works: z.array(z.object({ code: serviceCode, items: z.array(installationItem).max(maxRabItems) })).max(maxRabWorks),
+  works: z.array(z.object({ code: serviceCode, name: z.string().max(200).optional(), items: z.array(installationItem).max(maxRabItems) })).max(maxRabWorks),
   nidi: z.array(installationItem).max(maxRabItems),
   variable: z.record(variableCode, amounts),
   legacy: z.array(itemSchema).max(maxRabItems),

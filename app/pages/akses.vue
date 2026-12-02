@@ -9,6 +9,6 @@ else if (user.value?.role === 'ADMIN') await navigateTo('/')
 <template>
   <main id="main" class="shell workspace">
     <h1>Akses RAB</h1>
-    <p class="muted">Pembuatan RAB tersedia untuk Admin. Area persetujuan belum tersedia.</p>
+    <p class="muted">Pembuatan RAB tersedia untuk Admin. Pengajuan dapat ditinjau dari menu <NuxtLink to="/persetujuan">Persetujuan RAB</NuxtLink>.</p>
   </main>
 </template>

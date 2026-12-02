@@ -14,30 +14,84 @@ enum Role {
 }
 
 model User {
-  id           String     @id @default(uuid()) @db.Uuid
-  email        String     @unique
+  id           String          @id @default(uuid()) @db.Uuid
+  email        String          @unique
   name         String
   passwordHash String
-  role         Role       @default(ADMIN)
+  role         Role            @default(ADMIN)
   drafts       RabDraft[]
+  reviews      RabSubmission[]
+  offers       Offer[]
+}
+
+enum RabStatus {
+  DRAFT
+  ON_REVIEW
+  APPROVED
+  REJECTED
+  REVISION
 }
 
 model RabDraft {
-  id        String    @id @db.Uuid
-  creatorId String    @db.Uuid
-  creator   User      @relation(fields: [creatorId], references: [id], onDelete: Restrict)
-  title     String    @db.VarChar(160)
-  location  String    @default("") @db.VarChar(160)
-  ppn       Decimal?  @db.Decimal(5, 2)
-  legacyPpn Decimal?  @db.Decimal(15, 0)
-  notes     String    @db.VarChar(2000)
-  version   Int       @default(1)
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
-  items     RabItem[]
-  works     RabWork[]
+  id          String          @id @db.Uuid
+  creatorId   String          @db.Uuid
+  creator     User            @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  title       String          @db.VarChar(160)
+  location    String          @default("") @db.VarChar(160)
+  ppn         Decimal?        @db.Decimal(5, 2)
+  legacyPpn   Decimal?        @db.Decimal(15, 0)
+  notes       String          @db.VarChar(2000)
+  version     Int             @default(1)
+  status      RabStatus       @default(DRAFT)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  items       RabItem[]
+  works       RabWork[]
+  submissions RabSubmission[]
 
   @@index([creatorId, createdAt(sort: Desc), id(sort: Desc)])
+}
+
+model RabSubmission {
+  draftId     String     @db.Uuid
+  draft       RabDraft   @relation(fields: [draftId], references: [id], onDelete: Restrict)
+  version     Int
+  snapshot    Json
+  submittedAt DateTime   @default(now())
+  decision    RabStatus?
+  reviewerId  String?    @db.Uuid
+  reviewer    User?      @relation(fields: [reviewerId], references: [id], onDelete: Restrict)
+  decidedAt   DateTime?
+  reason      String?    @db.VarChar(2000)
+  offers      Offer[]
+
+  @@id([draftId, version])
+  @@index([decision, submittedAt, draftId, version])
+}
+
+model Offer {
+  id          String        @id @db.Uuid
+  draftId     String        @db.Uuid
+  rabVersion  Int
+  submission  RabSubmission @relation(fields: [draftId, rabVersion], references: [draftId, version], onDelete: Restrict)
+  creatorId   String        @db.Uuid
+  creator     User          @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  replacesId  String?       @db.Uuid
+  replaces    Offer?        @relation("OfferCorrections", fields: [replacesId], references: [id], onDelete: Restrict)
+  corrections Offer[]       @relation("OfferCorrections")
+  content     Json
+  version     Int           @default(1)
+  createdAt   DateTime      @default(now())
+  issuedAt    DateTime?
+  number      String?       @unique @db.VarChar(80)
+  pdf         Bytes?
+
+  @@index([draftId, createdAt(sort: Desc), id(sort: Desc)])
+}
+
+model OfferSequence {
+  id   Int @id
+  last Int
 }
 
 model RabWork {

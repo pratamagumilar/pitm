@@ -18,9 +18,11 @@
     "@fontsource-variable/plus-jakarta-sans": "^5.3.0",
     "@prisma/adapter-pg": "7.10.1",
     "@prisma/client": "7.10.1",
+    "@sparticuz/chromium": "^158.0.0",
     "nuxt": "4.7.1",
     "nuxt-auth-utils": "0.6.2",
     "pg": "^8.16.3",
+    "puppeteer-core": "^26.0.0",
     "vue": "^3.5.0",
     "vue-router": "^5.5.3",
     "zod": "^4.1.0"
@@ -34,6 +36,7 @@
     "vue-tsc": "^3.0.0"
   },
   "overrides": {
+    "tar": "^8.0.5",
     "@prisma/config": {
       "effect": "^3.22.1"
     },

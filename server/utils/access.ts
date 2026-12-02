@@ -2,10 +2,22 @@ import type { H3Event } from 'h3'
 import type { ZodType } from 'zod'
 import { z } from 'zod'
 
-export async function requireAdmin(event: H3Event) {
+async function currentAccount(event: H3Event) {
   const { user } = await requireUserSession(event)
-  const account = await db().user.findUnique({ where: { id: user.id }, select: { id: true, role: true } })
+  return db().user.findUnique({ where: { id: user.id }, select: { id: true, role: true } })
+}
+
+export async function requireAdmin(event: H3Event) {
+  const account = await currentAccount(event)
   if (account?.role !== 'ADMIN') throw createError({ statusCode: 403, message: 'Akses RAB hanya untuk Admin.' })
+  return account.id
+}
+
+export async function requireReviewer(event: H3Event) {
+  const account = await currentAccount(event)
+  if (account?.role !== 'OPERASIONAL' && account?.role !== 'DIREKSI') {
+    throw createError({ statusCode: 403, message: 'Persetujuan RAB hanya untuk Operasional atau Direksi.' })
+  }
   return account.id
 }
 

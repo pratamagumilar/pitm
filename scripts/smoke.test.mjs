@@ -5,8 +5,9 @@ import test from 'node:test'
 import { db } from '../server/utils/db.ts'
 import { makePasswordHash } from '../server/utils/password.ts'
 import { emptyRabDraft, rabSubtotal, rabTaxSummary } from '../shared/rab.ts'
+import { initialOffer, offerContentSchema, offerNumber, offerPaymentTerms, offerTaxNote } from '../shared/offer.ts'
 
-test('login, isolasi draf, simpan ulang, dan edit bersamaan', async (t) => {
+test('login, draf RAB, pengajuan ulang, dan keputusan bersamaan', async (t) => {
   const base = new URL(process.env.PITM_TEST_URL || 'http://127.0.0.1:3000')
   const database = new URL(process.env.DATABASE_URL)
   const localHosts = ['localhost', '127.0.0.1', '[::1]']
@@ -16,6 +17,9 @@ test('login, isolasi draf, simpan ulang, dan edit bersamaan', async (t) => {
   const users = []
   t.after(async () => {
     try {
+      await client.offer.deleteMany({ where: { replacesId: { not: null }, creatorId: { in: users } } })
+      await client.offer.deleteMany({ where: { creatorId: { in: users } } })
+      await client.rabSubmission.deleteMany({ where: { draft: { creatorId: { in: users } } } })
       await client.rabDraft.deleteMany({ where: { creatorId: { in: users } } })
       await client.user.deleteMany({ where: { id: { in: users } } })
     } finally {
@@ -51,16 +55,18 @@ test('login, isolasi draf, simpan ulang, dan edit bersamaan', async (t) => {
   const owner = await createUser('ADMIN')
   const other = await createUser('ADMIN')
   const approver = await createUser('OPERASIONAL')
+  const director = await createUser('DIREKSI')
   await login(owner.email, 'wrong-password', 401)
   const cookie = await login(owner.email)
   const otherCookie = await login(other.email)
   const approverCookie = await login(approver.email)
+  const directorCookie = await login(director.email)
   assert.ok(cookie && otherCookie && approverCookie, 'Cookies sesi harus dibuat saat login berhasil.')
   await request('/api/rab', 403, { cookie: approverCookie })
   await request('/rab', 302, { cookie: approverCookie })
   const approverHome = await (await request('/', 200, { cookie: approverCookie })).text()
   assert.match(approverHome, /Menu utama/)
-  assert.doesNotMatch(approverHome, /Draf RAB terbaru/)
+  assert.doesNotMatch(approverHome, /id="recent-title"/)
 
   const id = randomUUID()
   const oldId = randomUUID()
@@ -102,7 +108,7 @@ test('login, isolasi draf, simpan ulang, dan edit bersamaan', async (t) => {
   const list = await (await request('/api/rab', 200, { cookie })).json()
   assert.deepEqual(list.entries.map(item => item.id), [id, oldId])
   const home = await (await request('/', 200, { cookie })).text()
-  assert.match(home, /Draf RAB terbaru/)
+  assert.match(home, /RAB terbaru/)
   assert.match(home, /Panel uji/)
   const listPage = await (await request('/rab', 200, { cookie })).text()
   assert.match(listPage, /Menu utama/)
@@ -167,4 +173,139 @@ test('login, isolasi draf, simpan ulang, dan edit bersamaan', async (t) => {
   const clamped = await (await request('/api/rab?page=2', 200, { cookie: nextSession })).json()
   assert.equal(clamped.page, 1)
   assert.equal(clamped.totalPages, 1)
+
+  const reviewId = randomUUID()
+  const detailPath = `/api/rab/${reviewId}`
+  const submitPath = `${detailPath}/submit`
+  const reviewPath = `/api/approval/${reviewId}`
+  const submit = { method: 'POST', cookie, body: { version: 1 } }
+  await request('/api/rab', 201, { method: 'POST', cookie, body: { id: reviewId, draft: emptyRabDraft() } })
+  await request('/api/approval', 403, { cookie })
+  await request(reviewPath, 404, { cookie: approverCookie })
+  await request(submitPath, 404, { ...submit, cookie: otherCookie })
+  await request(submitPath, 204, submit)
+  await request(submitPath, 409, submit)
+  const submitted = await (await request(reviewPath, 200, { cookie: approverCookie })).json()
+  const directorView = await (await request(reviewPath, 200, { cookie: directorCookie })).json()
+  assert.deepEqual(directorView, submitted)
+  const reviewPage = await (await request(`/persetujuan/${reviewId}`, 200, { cookie: approverCookie })).text()
+  assert.match(reviewPage, /On Review/)
+  assert.match(reviewPage, /Setujui/)
+  const locked = await (await request(detailPath, 200, { cookie })).json()
+  assert.equal(locked.status, 'ON_REVIEW')
+  await request(detailPath, 409, { cookie, method: 'PUT', body: { version: locked.version, draft } })
+  await request(detailPath, 409, { cookie, method: 'DELETE', body: { version: locked.version } })
+  const reject = { method: 'POST', body: { version: submitted.version, decision: 'REJECTED' } }
+  await request(reviewPath, 403, { ...reject, cookie })
+  await request(reviewPath, 204, { ...reject, cookie: directorCookie })
+  await request(reviewPath, 404, { cookie: approverCookie })
+  const rejected = await (await request(detailPath, 200, { cookie })).json()
+  assert.equal(rejected.status, 'REJECTED')
+  assert.equal(rejected.lastDecision.reason, null)
+  const edited = await (await request(detailPath, 200, { cookie, method: 'PUT', body: { version: rejected.version, draft } })).json()
+  await request(submitPath, 204, { ...submit, body: { version: edited.version } })
+  const current = await (await request(reviewPath, 200, { cookie: approverCookie })).json()
+  assert.equal(current.snapshot.title, draft.title)
+  await request(reviewPath, 409, { ...reject, cookie: directorCookie })
+  const decisions = await Promise.all([[approverCookie, 'APPROVED'], [directorCookie, 'REJECTED']].map(([session, decision]) =>
+    fetch(new URL(reviewPath, base), {
+      method: 'POST', headers: { cookie: session, 'content-type': 'application/json' },
+      body: JSON.stringify({ version: current.version, decision }),
+    }).then(response => response.status)))
+  assert.deepEqual(decisions.slice().sort(), [204, 409])
+  const history = await client.rabSubmission.findMany({ where: { draftId: reviewId }, orderBy: { version: 'asc' } })
+  assert.equal(history.length, 2)
+  assert.equal(history[0].snapshot.title, '')
+  assert.equal(history[0].decision, 'REJECTED')
+  assert.equal(history[0].reviewerId, director.id)
+  assert.equal(history[1].reviewerId, decisions[0] === 204 ? approver.id : director.id)
+  assert.equal(history[1].decision, decisions[0] === 204 ? 'APPROVED' : 'REJECTED')
+  await request(reviewPath, 404, { cookie: directorCookie })
+  if (history[1].decision === 'REJECTED') {
+    await request(submitPath, 204, { ...submit, body: { version: current.version } })
+    await request(reviewPath, 204, { method: 'POST', cookie: approverCookie, body: { version: current.version + 1, decision: 'APPROVED' } })
+  }
+  const approved = await (await request(detailPath, 200, { cookie })).json()
+  assert.equal(approved.status, 'APPROVED')
+  assert.equal(approved.lastDecision.reviewer.name, approver.name)
+  await request(detailPath, 409, { cookie, method: 'PUT', body: { version: approved.version, draft } })
+
+  assert.equal(offerNumber(229, new Date('2026-12-31T17:30:00Z')), '229/11/PITM-BDG/I/2027')
+  assert.match(offerTaxNote(''), /belum termasuk/)
+  assert.match(offerTaxNote('0'), /sudah termasuk/)
+  assert.deepEqual(offerPaymentTerms('30,25'), { dp: '30,25%', balance: '69,75%' })
+  assert.deepEqual(offerPaymentTerms('0'), { dp: '0%', balance: '100%' })
+  assert.deepEqual(offerPaymentTerms('100'), { dp: '100%', balance: '0%' })
+  const { dpPercent, ...legacyOffer } = initialOffer
+  assert.equal(offerContentSchema.parse(legacyOffer).dpPercent, dpPercent)
+
+  // PDF issuance intentionally consumes real sequence numbers; use the opt-in on a disposable database.
+  if (process.env.PITM_TEST_OFFER !== '1') return
+  assert.match(database.pathname, /^\/pitm_test(?:_|$)/, 'Gunakan database pitm_test* untuk uji penerbitan.')
+
+  const offers = `/api/penawaran/rab/${reviewId}`
+  const unsavedPreview = `${offers}/preview?version=${approved.version}`
+  await request(unsavedPreview, 404, { cookie: otherCookie })
+  await request(unsavedPreview, 403, { cookie: directorCookie })
+  const firstPreview = await (await request(unsavedPreview, 200, { cookie })).text()
+  assert.match(firstPreview, /\[Nomor surat saat terbit\]/)
+  assert.match(firstPreview, /\[Tanggal terbit\]/)
+  assert.match(firstPreview, /data-offer-field="recipient"/)
+  assert.match(firstPreview, /offer-table-scroll/)
+  assert.equal(await client.offer.count({ where: { draftId: reviewId } }), 0)
+  const content = { ...initialOffer, recipient: 'PT Contoh <Uji>', address: 'Bandung', owner: 'Pemilik Contoh', signer: 'Admin Uji', dpPercent: '30,25' }
+  const offerId = randomUUID()
+  const saveOffer = { cookie, method: 'POST', body: { id: offerId, version: 0, rabVersion: approved.version, content } }
+  await request(offers, 409, { ...saveOffer, cookie: otherCookie })
+  await request(offers, 400, { ...saveOffer, body: { ...saveOffer.body, content: { ...content, dpPercent: '100,01' } } })
+  await request(offers, 200, saveOffer)
+  await request(offers, 200, saveOffer)
+  await request(`/api/penawaran/${offerId}/pdf`, 404, { cookie })
+  await request(`/api/penawaran/${offerId}/preview`, 403, { cookie: directorCookie })
+  const preview = await (await request(`/api/penawaran/${offerId}/preview`, 200, { cookie })).text()
+  assert.match(preview, /PT Contoh &lt;Uji&gt;/)
+  assert.match(preview, /data:image\/jpeg;base64,/)
+  assert.match(preview, /Harga tersebut sudah termasuk PPN/)
+  assert.match(preview, /<h2 id="offer-notes-title">Catatan:<\/h2>\s*<ol>/)
+  assert.match(preview, /data-offer-field="dp"[^>]*>30,25%<\/span>/)
+  assert.match(preview, /Pelunasan sebesar <span[^>]*>69,75%<\/span> dibayarkan setelah pekerjaan selesai\./)
+  assert.doesNotMatch(preview, /data-offer-field="notes"/)
+  const offerPage = await (await request(`/penawaran/rab/${reviewId}/surat?draf=${offerId}`, 200, { cookie })).text()
+  assert.match(offerPage, /Pratinjau surat penawaran/)
+  const issueOffer = async (id) => (await request(`/api/penawaran/${id}/issue`, 200, { cookie, method: 'POST', body: { version: 1 } })).json()
+  const firstOffer = await issueOffer(offerId)
+  assert.deepEqual(await issueOffer(offerId), firstOffer)
+  const correctionPreview = await (await request(`${unsavedPreview}&koreksi=${offerId}`, 200, { cookie })).text()
+  assert.match(correctionPreview, /PT Contoh &lt;Uji&gt;/)
+  const bytes = async (id) => Buffer.from(await (await request(`/api/penawaran/${id}/pdf?download=1`, 200, { cookie })).arrayBuffer())
+  const pdf = await bytes(offerId)
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-')
+  assert.ok((pdf.toString('latin1').match(/\/Type\s*\/Page\b/g) ?? []).length >= 2, 'Catatan harus memiliki halaman tersendiri.')
+  await request(offers, 409, { ...saveOffer, body: { ...saveOffer.body, version: 1 } })
+
+  const corrections = [randomUUID(), randomUUID()]
+  for (const id of corrections) {
+    await request(offers, 200, { ...saveOffer, body: { ...saveOffer.body, id, replacesId: offerId, content: { ...content, address: 'Alamat baru' } } })
+  }
+  const issued = await Promise.all(corrections.map(issueOffer))
+  assert.notEqual(issued[0].number, issued[1].number)
+  assert.deepEqual(await bytes(offerId), pdf)
+
+  await request(`${detailPath}/revise`, 204, { cookie, method: 'POST', body: { version: approved.version } })
+  await request(offers, 409, { ...saveOffer, body: { ...saveOffer.body, id: randomUUID() } })
+  const revision = await (await request(detailPath, 200, { cookie })).json()
+  assert.equal(revision.status, 'REVISION')
+  const editedRevision = await (await request(detailPath, 200, { cookie, method: 'PUT', body: { version: revision.version, draft: { ...draft, ppn: '0', title: 'Panel setelah negosiasi' } } })).json()
+  await request(submitPath, 204, { ...submit, body: { version: editedRevision.version } })
+  await request(reviewPath, 204, { cookie: directorCookie, method: 'POST', body: { version: editedRevision.version + 1, decision: 'APPROVED' } })
+  const revisedOfferId = randomUUID()
+  await request(offers, 200, { ...saveOffer, body: { ...saveOffer.body, id: revisedOfferId, rabVersion: editedRevision.version + 1 } })
+  const zeroPreview = await (await request(`/api/penawaran/${revisedOfferId}/preview`, 200, { cookie })).text()
+  assert.match(zeroPreview, /PPN \(0%\)/)
+  assert.match(zeroPreview, /sudah termasuk PPN/)
+  assert.match(zeroPreview, /Panel setelah negosiasi/)
+  await issueOffer(revisedOfferId)
+  const savedOffers = await (await request(offers, 200, { cookie })).json()
+  assert.equal(savedOffers.offers.filter(offer => offer.issuedAt).length, 4)
+  assert.deepEqual(await bytes(offerId), pdf)
 })

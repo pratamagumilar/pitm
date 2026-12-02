@@ -21,7 +21,7 @@ export default defineEventHandler(async (event) => {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: offset,
       take: pageSize,
-      select: { ...draftSummary, version: true },
+      select: { ...draftSummary, version: true, status: true },
     })
     return { entries, page, totalPages, total, offset }
   }, { isolationLevel: 'RepeatableRead' })

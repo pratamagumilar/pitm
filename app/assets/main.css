@@ -47,6 +47,8 @@ button, input, textarea { font: inherit; }
 }
 .button.primary { background: var(--accent); color: #f7faff; }
 .button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+.button.danger { background: #c9343b; color: #fff; }
+.button.danger:hover:not(:disabled) { background: #a8252c; }
 .button.subtle { background: var(--surface); border-color: var(--field-line); color: var(--accent); }
 .button.subtle:hover:not(:disabled), .button.remove:hover:not(:disabled) { background: var(--accent-light); }
 .button.remove { background: transparent; color: var(--muted); }
@@ -155,6 +157,14 @@ dialog h2 { margin-bottom: 1rem; }
 .choice.unavailable { color: var(--muted); }
 .dialog-actions { margin-top: 1rem; display: flex; justify-content: flex-end; }
 .rab-leave-actions { flex-wrap: wrap; gap: 0.5rem; }
+.confirm-dialog { width: min(25rem, calc(100% - 2rem)); padding: 1.75rem; text-align: center; border-radius: 0.85rem; }
+.confirm-dialog h2 { margin: 0.9rem 0 0.5rem; font-size: 1.125rem; }
+.confirm-dialog p { overflow-wrap: anywhere; }
+.confirm-mark { display: grid; place-items: center; width: 3rem; height: 3rem; margin: 0 auto; border-radius: 50%; background: var(--accent-light); color: var(--accent); font-weight: 800; font-size: 1.3rem; }
+.confirm-mark-danger { background: #fbebec; color: #b72d34; }
+.confirm-error { margin-top: 0.75rem; }
+.confirm-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin-top: 1.25rem; }
+.confirm-actions .button { white-space: normal; }
 
 .back-link { display: inline-block; margin-bottom: 1.25rem; font-size: 0.875rem; font-weight: 750; }
 .editor-fields, .rab-cost-row { border: 0; padding: 0; margin: 0; min-width: 0; }

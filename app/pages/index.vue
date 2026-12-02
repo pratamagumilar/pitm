@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rabStatusLabels } from '#shared/rab'
 definePageMeta({ layout: 'workspace' })
 useHead({ title: 'Beranda' })
 
@@ -19,12 +20,13 @@ const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 
         <p v-else>Ruang kerja internal untuk pengelolaan Rencana Anggaran Biaya.</p>
       </div>
       <NewRabButton v-if="admin" />
+      <NuxtLink v-else class="button primary" to="/persetujuan">Persetujuan RAB</NuxtLink>
     </section>
 
     <div class="home-grid" :class="{ 'home-single': !drafts }">
       <section v-if="drafts" class="home-panel" aria-labelledby="recent-title" :aria-busy="drafts.status.value === 'pending'">
         <div class="home-panel-header">
-          <h2 id="recent-title">Draf RAB terbaru</h2>
+          <h2 id="recent-title">RAB terbaru</h2>
           <NuxtLink to="/rab">Lihat semua</NuxtLink>
         </div>
         <p v-if="drafts.status.value === 'pending'" class="home-panel-body muted" role="status">Memuat draf…</p>
@@ -36,6 +38,7 @@ const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 
         <ul v-else class="recent-drafts">
           <li v-for="entry in drafts.data.value.entries.slice(0, 5)" :key="entry.id">
             <NuxtLink class="entry-name" :to="`/rab/${entry.id}`">{{ entry.title || 'RAB tanpa judul' }}</NuxtLink>
+            <small>{{ rabStatusLabels[entry.status] }}</small>
             <time :datetime="entry.updatedAt">{{ date.format(new Date(entry.updatedAt)) }} WIB</time>
           </li>
         </ul>
@@ -45,8 +48,8 @@ const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 
         <div class="home-panel-header"><h2 id="workflow-title">Alur RAB</h2></div>
         <ol class="workflow-steps">
           <li><div><strong>Pembuatan draf</strong><p>Admin dapat membuat dan menyimpan draf RAB.</p></div></li>
-          <li><div><strong>Persetujuan RAB</strong><p>Belum tersedia.</p></div></li>
-          <li><div><strong>Penawaran Harga</strong><p>Belum tersedia.</p></div></li>
+          <li><div><strong>Persetujuan RAB</strong><p>Operasional atau Direksi meninjau RAB yang diajukan.</p></div></li>
+          <li><div><strong>Penawaran Harga</strong><p>Admin menerbitkan PDF dari RAB yang disetujui.</p></div></li>
         </ol>
       </section>
     </div>

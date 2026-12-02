@@ -4,7 +4,7 @@
 
 Proses dalam aplikasi dimulai ketika Admin membuat RAB. Permintaan SLO dan komunikasi penawaran dengan pelanggan terjadi di luar aplikasi. Job Order terlihat sebagai pilihan pembuatan, tetapi belum menjalankan alur.
 
-**Status implementasi:** saat ini baru pembuatan, pengeditan, dan penghapusan draf yang tersedia. Pengajuan dan tahap setelahnya pada diagram adalah proses MVP yang direncanakan, belum fungsi yang dapat dijalankan.
+**Status implementasi:** alur tersedia sampai penerbitan PDF penawaran, termasuk koreksi surat dan pengajuan ulang setelah penolakan atau revisi RAB.
 
 ```mermaid
 flowchart TD
@@ -19,7 +19,8 @@ flowchart TD
     A --> B --> C
     C --> D --> H
     C --> E --> F
-    F --> G --> H --> A
+    F --> G
+    G --> H --> A
 ```
 
 ## 1. Buat dan ajukan RAB
@@ -31,18 +32,19 @@ flowchart TD
    Saat menambah rincian Fixed Cost atau NIDI, Admin dapat mencari jenis instalasi di katalog yang sama atau memilih **Lainnya** dan menulis uraian sendiri.
 
 4. Admin dapat mengisi persentase PPN pada ringkasan biaya lalu mengonfirmasi penyimpanan draf. Setelah berhasil, Admin kembali ke Daftar RAB dan dapat membuka kembali draf pada sesi berikutnya. Menyimpan draf tidak mengirim RAB untuk ditinjau.
-5. Saat siap, Admin memilih **Ajukan**. Versi yang diajukan masuk tahap persetujuan.
+5. Admin memilih **Ajukan**. Pengajuan tahap ini tidak mensyaratkan isian form yang lengkap. RAB berstatus **On Review** dan tidak bisa diedit selama menunggu keputusan.
 
 ## 2. Putuskan pengajuan
 
-1. Operasional atau Direksi dapat menyetujui pengajuan. Persetujuan pertama yang sah membuka tahap penawaran. Pemberi persetujuan dicatat.
-2. Jika pengajuan ditolak, alasan boleh kosong. Admin dapat memperbaiki RAB dan mengajukannya kembali melalui tahap persetujuan yang sama. Hak untuk menolak masih perlu dikonfirmasi.
+1. Operasional dan Direksi melihat antrean yang sama. Keduanya dapat memilih **Setujui** atau **Tolak**. Keputusan sah pertama yang tersimpan berlaku; identitas pemberi keputusan dicatat.
+2. Jika pengajuan ditolak, alasan boleh kosong. Admin dapat mengedit RAB di form yang sama dan mengajukannya kembali. Versi dan keputusan sebelumnya tetap tersimpan.
 
 ## 3. Buat penawaran
 
-1. Sistem mengambil data dari versi RAB yang sudah disetujui. Admin melengkapi data tambahan penawaran, misalnya lokasi atau pemilik.
-2. Sistem menghasilkan PDF Surat Penawaran Harga dan mencatat pembuatnya. PDF yang telah terbit bisa dilihat dan diunduh ulang oleh pihak yang berwenang.
-3. Komunikasi dengan pelanggan berlangsung di luar aplikasi. MVP 1 tidak mencatat status respons pelanggan.
+1. Admin membuka menu **Penawaran Harga**, memilih RAB yang disetujui, lalu melengkapi penerima, alamat, pemilik instalasi, penandatangan, serta redaksi surat. Admin dapat mengubah DP dari nilai awal 50%; pelunasan dihitung otomatis sebagai sisanya. Lokasi, rincian, harga, dan PPN diambil dari versi RAB tersebut.
+2. Admin memeriksa pratinjau langsung saat mengisi surat, menyimpan draf, lalu menekan **Terbitkan PDF**. Sistem menetapkan nomor dan tanggal terbit, mencatat pembuatnya, dan menyimpan PDF untuk dilihat atau diunduh ulang.
+3. Admin menyampaikan surat di luar aplikasi. DP dan pelunasan ditampilkan sebagai ketentuan pada surat; transaksi pembayaran dan respons klien tidak dicatat di menu ini.
+4. Koreksi data atau redaksi surat dari versi RAB yang sama dapat diterbitkan tanpa approval ulang. PDF lama tetap ada di riwayat.
 
 ## 4. Revisi karena negosiasi
 
@@ -52,6 +54,6 @@ flowchart TD
 
 ## Hal yang masih terbuka
 
-Hak untuk menolak, penarikan atau perubahan pengajuan yang masih menunggu keputusan, benturan antara persetujuan dan penolakan, serta akses per dokumen belum ditetapkan. Istilah tahap pada diagram menggambarkan alur bisnis, bukan daftar final status di antarmuka.
+Akses reviewer ke pengajuan yang sudah diputuskan dan aturan penomoran final penawaran masih terbuka.
 
 **Dokumen terkait:** [PRD](prd.md) · [Aturan bisnis](business-rules.md) · [Kebutuhan fitur](features.md)

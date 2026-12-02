@@ -9,7 +9,7 @@ export default defineEventHandler(async (event) => {
 
   return db().$transaction(async (tx) => {
     const result = await tx.rabDraft.updateMany({
-      where: { id, creatorId, version },
+      where: { id, creatorId, version, status: { in: ['DRAFT', 'REJECTED', 'REVISION'] } },
       data: { ...values, version: { increment: 1 } },
     })
     if (result.count === 0) {

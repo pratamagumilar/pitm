@@ -43,11 +43,12 @@ async function toggleMenu() {
             <li v-if="user?.role === 'ADMIN'">
               <NuxtLink to="/rab" class="nav-item" :class="{ 'is-current': rabActive }" @click="menuOpen = false">Daftar RAB</NuxtLink>
             </li>
-          </ul>
-          <p class="nav-heading">Tahap berikutnya</p>
-          <ul>
-            <li class="nav-item nav-unavailable">Persetujuan RAB <small>Belum tersedia</small></li>
-            <li class="nav-item nav-unavailable">Penawaran Harga <small>Belum tersedia</small></li>
+            <li v-if="user?.role === 'ADMIN'">
+              <NuxtLink to="/penawaran" class="nav-item" :class="{ 'is-current': route.path.startsWith('/penawaran') }" @click="menuOpen = false">Penawaran Harga</NuxtLink>
+            </li>
+            <li v-if="user?.role === 'OPERASIONAL' || user?.role === 'DIREKSI'">
+              <NuxtLink to="/persetujuan" class="nav-item" :class="{ 'is-current': route.path.startsWith('/persetujuan') }" @click="menuOpen = false">Persetujuan RAB</NuxtLink>
+            </li>
           </ul>
         </nav>
       </aside>

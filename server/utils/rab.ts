@@ -33,8 +33,10 @@ export function rabValues({ title, location, notes, ppn, works, nidi, variable, 
   }
 }
 
-const draftDetail = {
-  id: true, version: true, title: true, location: true, notes: true, ppn: true, legacyPpn: true,
+export const draftDetail = {
+  id: true, version: true, status: true, title: true, location: true, notes: true, ppn: true, legacyPpn: true,
+  submissions: { where: { decision: { not: null } }, orderBy: { version: 'desc' }, take: 1,
+    select: { decision: true, reason: true, decidedAt: true, reviewer: { select: { name: true } } } },
   works: { orderBy: { position: 'asc' }, select: { position: true, code: true, name: true } },
   items: { orderBy: { position: 'asc' }, select: {
     position: true, kind: true, workPosition: true, code: true, name: true, unit: true, quantity: true, unitPrice: true,
@@ -51,7 +53,7 @@ export function serializeRabDraft(record: NonNullable<Awaited<ReturnType<typeof 
   const draft = emptyRabDraft()
   const works = new Map<number, RabDraftInput['works'][number]>()
   for (const row of record.works) {
-    const work = { code: row.code as ServiceCode, items: [] }
+    const work = { code: row.code as ServiceCode, name: row.name, items: [] }
     works.set(row.position, work)
     draft.works.push(work)
   }
@@ -72,7 +74,7 @@ export function serializeRabDraft(record: NonNullable<Awaited<ReturnType<typeof 
         draft.variable[row.kind] = amounts
     }
   }
-  return { ...draft, id: record.id, version: record.version, title: record.title, location: record.location, notes: record.notes, ppn: record.ppn?.toFixed() ?? '', legacyPpn: record.legacyPpn?.toFixed() ?? '' }
+  return { ...draft, id: record.id, version: record.version, status: record.status, lastDecision: record.submissions[0] ?? null, title: record.title, location: record.location, notes: record.notes, ppn: record.ppn?.toFixed() ?? '', legacyPpn: record.legacyPpn?.toFixed() ?? '' }
 }
 
 export const draftSummary = {

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { emptyAmounts, emptyRabDraft, installations, maxRabItems, maxRabWorks, rabDraftSchema, rabSubtotal, rabTaxSummary, services, variableCosts, type InstallationCode, type RabDraftInput, type RabItemInput, type ServiceCode } from '#shared/rab'
+import { rabStatusLabels } from '#shared/rab'
 
 definePageMeta({ middleware: 'admin', layout: 'workspace', key: route => route.path })
 
@@ -8,10 +9,12 @@ const isNew = route.params.id === 'baru'
 useHead({ title: isNew ? 'Buat RAB' : 'Edit draf RAB' })
 
 const requestFetch = useRequestFetch()
-const { data, status, refresh } = await useAsyncData(`draft:${route.path}`, () =>
-  isNew ? Promise.resolve({ id: '', version: 0, ...emptyRabDraft(), legacyPpn: '' })
-    : requestFetch(`/api/rab/${encodeURIComponent(String(route.params.id))}`),
+const endpoint = `/api/rab/${encodeURIComponent(String(route.params.id))}` as const
+const fetchDraft = () => requestFetch(endpoint)
+const { data, status, refresh } = await useAsyncData<Awaited<ReturnType<typeof fetchDraft>>>(`draft:${route.path}`, async () =>
+  isNew ? { ...emptyRabDraft(), ppn: '', id: '', version: 0, legacyPpn: '', status: 'DRAFT', lastDecision: null } : fetchDraft(),
 )
+const locked = computed(() => data.value?.status === 'ON_REVIEW' || data.value?.status === 'APPROVED')
 
 type Installation = RabDraftInput['nidi'][number] & { key: number }
 type Work = { key: number, code: ServiceCode, items: Installation[] }
@@ -27,7 +30,10 @@ const newDraftId = ref('')
 const busy = ref(false)
 const error = ref('')
 const servicePicker = useTemplateRef<HTMLElement>('servicePicker')
-const leaveDialog = useTemplateRef<HTMLDialogElement>('leaveDialog')
+const leaveDialog = useTemplateRef('leaveDialog')
+const workDialog = useTemplateRef('workDialog')
+const selectedWorkKey = ref<number>()
+let resolveLeave: ((result: boolean | { path: string, query: { tersimpan: string }, replace: boolean }) => void) | undefined
 const dialogError = ref('')
 const dialogMode = ref<'save' | 'leave'>('save')
 const { loggedIn } = useUserSession()
@@ -57,21 +63,33 @@ const itemLimit = computed(() => fixedItems.value.length + nidi.value.length + l
 function addWork(code: string) {
   if (works.value.length >= maxRabWorks || !Object.hasOwn(services, code)) return
   const service = code as ServiceCode
-  if (!window.confirm(`Tambahkan pekerjaan “${services[service]}”?`)) return
   works.value.push({ key: nextRow++, code: service, items: [] })
 }
 
 function removeWork(index: number) {
   const work = works.value[index]
-  if (!work || !window.confirm('Hapus pekerjaan ini beserta semua rincian Fixed Cost-nya?')) return
+  if (!work) return
+  selectedWorkKey.value = work.key
+  workDialog.value?.showModal()
+}
+
+function confirmRemoveWork() {
+  const index = works.value.findIndex(work => work.key === selectedWorkKey.value)
+  if (index < 0) return
+  workDialog.value?.close()
   works.value.splice(index, 1)
   nextTick(() => servicePicker.value?.querySelector('input')?.focus())
+}
+
+function cancelRemoveWork() {
+  workDialog.value?.close()
+  const key = selectedWorkKey.value
+  nextTick(() => document.getElementById(`work-${key}`)?.parentElement?.querySelector<HTMLButtonElement>('button')?.focus())
 }
 
 function addInstallation(items: Installation[], code: string) {
   if (itemLimit.value || !Object.hasOwn(installations, code)) return
   const installation = code as InstallationCode
-  if (!window.confirm(`Tambahkan rincian “${installations[installation]}”?`)) return
   items.push({ key: nextRow++, code: installation, name: '', ...emptyAmounts() })
 }
 
@@ -118,10 +136,9 @@ async function persistDraft() {
 
 function confirmSave() {
   const dialog = leaveDialog.value
-  if (!dialog || dialog.open || busy.value) return
+  if (!dialog || busy.value || locked.value) return
   dialogMode.value = 'save'
   dialogError.value = ''
-  dialog.returnValue = ''
   dialog.showModal()
 }
 
@@ -141,17 +158,32 @@ if (import.meta.client) {
 
 function confirmLeave() {
   const dialog = leaveDialog.value
-  if (dialog?.open || busy.value) return false
+  if (busy.value || resolveLeave) return false
   if (!loggedIn.value || !hasUnsavedChanges.value) return true
   if (!dialog) return false
 
   dialogMode.value = 'leave'
   dialogError.value = ''
-  dialog.returnValue = ''
   return new Promise<boolean | typeof savedLocation>((resolve) => {
-    dialog.addEventListener('close', () => resolve(dialog.returnValue === 'saved' ? savedLocation : dialog.returnValue === 'leave'), { once: true })
+    resolveLeave = resolve
     dialog.showModal()
   })
+}
+
+function cancelDialog() {
+  if (busy.value) return
+  leaveDialog.value?.close()
+  const resolve = resolveLeave
+  resolveLeave = undefined
+  resolve?.(dialogMode.value === 'leave')
+}
+
+function dismissDialog() {
+  if (busy.value) return
+  leaveDialog.value?.close()
+  const resolve = resolveLeave
+  resolveLeave = undefined
+  resolve?.(false)
 }
 
 async function saveAndLeave() {
@@ -160,7 +192,10 @@ async function saveAndLeave() {
     dialogError.value = error.value || 'Draf belum tersimpan.'
     return
   }
-  leaveDialog.value?.close('saved')
+  leaveDialog.value?.close()
+  const resolve = resolveLeave
+  resolveLeave = undefined
+  if (resolve) return resolve(savedLocation)
   if (dialogMode.value === 'save') await navigateTo(savedLocation, { replace: true })
 }
 
@@ -173,10 +208,10 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || confirmLeave())
     <NuxtLink class="back-link" to="/rab">‹ Daftar RAB</NuxtLink>
     <div class="page-heading">
       <div>
-        <h1>{{ isNew ? 'Buat RAB' : 'Edit draf RAB' }}</h1>
-        <p class="muted">Simpan draf untuk dilanjutkan nanti.</p>
+        <h1>{{ isNew ? 'Buat RAB' : locked ? 'Detail RAB' : 'Edit RAB' }}</h1>
+        <p class="muted">{{ locked ? 'RAB ini hanya dapat dilihat.' : 'Simpan perubahan untuk dilanjutkan nanti.' }}</p>
       </div>
-      <span class="draft-label">Draf</span>
+      <span v-if="data" class="draft-label">{{ rabStatusLabels[data.status] }}</span>
     </div>
     <p v-if="status === 'pending'" role="status" class="panel-line muted">Memuat draf…</p>
     <div v-else-if="!data" class="panel-line">
@@ -184,7 +219,11 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || confirmLeave())
       <button class="button subtle" type="button" @click="refresh()">Coba lagi</button>
     </div>
     <form v-else method="post" @submit.prevent="confirmSave">
-      <fieldset :disabled="busy" class="editor-fields">
+      <div v-if="data.lastDecision && (data.status === 'APPROVED' || data.status === 'REJECTED')" class="panel-line">
+        <p>{{ rabStatusLabels[data.status] }} oleh {{ data.lastDecision.reviewer?.name }}.</p>
+        <p v-if="data.lastDecision.reason">Alasan: {{ data.lastDecision.reason }}</p>
+      </div>
+      <fieldset :disabled="busy || locked" class="editor-fields">
         <section class="editor-section" aria-labelledby="work-title">
           <h2 id="work-title">Informasi pekerjaan</h2>
           <div class="form-stack">
@@ -248,7 +287,7 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || confirmLeave())
           <div class="subtotal"><span>Nilai PPN</span><output aria-live="off">{{ taxSummary?.tax ?? '—' }}</output></div>
           <div class="subtotal"><strong>Jumlah Total</strong><output aria-live="off">{{ taxSummary?.total ?? '—' }}</output></div>
         </section>
-        <div class="save-bar">
+        <div v-if="!locked" class="save-bar">
           <div aria-live="polite">
             <p v-if="error" class="error">{{ error }}</p>
           </div>
@@ -256,14 +295,11 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || confirmLeave())
         </div>
       </fieldset>
     </form>
-    <dialog ref="leaveDialog" aria-labelledby="leave-title" aria-describedby="leave-description" @cancel="busy && $event.preventDefault()">
-      <h2 id="leave-title">Simpan perubahan RAB?</h2>
-      <p id="leave-description" class="muted">{{ dialogMode === 'leave' ? 'Ada perubahan yang belum disimpan.' : 'Draf akan disimpan, lalu Anda kembali ke Daftar RAB.' }}</p>
-      <p v-if="dialogError" class="error" role="alert">{{ dialogError }}</p>
-      <form method="dialog" class="dialog-actions rab-leave-actions">
-        <button class="button subtle" :value="dialogMode === 'leave' ? 'leave' : 'stay'" :disabled="busy">{{ dialogMode === 'leave' ? 'Keluar tanpa simpan' : 'Batal' }}</button>
-        <button class="button primary" type="button" :disabled="busy" autofocus @click="saveAndLeave">{{ busy ? 'Menyimpan…' : 'Simpan Draf' }}</button>
-      </form>
-    </dialog>
+    <ConfirmDialog ref="leaveDialog" title="Simpan perubahan RAB?"
+      :description="dialogMode === 'leave' ? 'Ada perubahan yang belum disimpan. Simpan draf sebelum keluar?' : 'Draf akan disimpan, lalu Anda kembali ke Daftar RAB.'"
+      :cancel-label="dialogMode === 'leave' ? 'Keluar tanpa simpan' : 'Batal'" confirm-label="Simpan Draf"
+      :busy="busy" :error="dialogError" @cancel="cancelDialog" @dismiss="dismissDialog" @confirm="saveAndLeave" />
+    <ConfirmDialog ref="workDialog" title="Hapus pekerjaan?" description="Pekerjaan ini beserta seluruh rincian Fixed Cost-nya akan dihapus dari draf."
+      confirm-label="Hapus" danger @cancel="cancelRemoveWork" @dismiss="cancelRemoveWork" @confirm="confirmRemoveWork" />
   </main>
 </template>

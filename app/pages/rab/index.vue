@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rabStatusLabels } from '#shared/rab'
 definePageMeta({ middleware: 'admin', layout: 'workspace' })
 useHead({ title: 'Daftar RAB' })
 
@@ -19,20 +20,53 @@ const date = new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 
 const deleting = ref('')
 const deleteError = ref('')
 const message = ref('')
+const confirmDialog = useTemplateRef('confirmDialog')
+const selected = ref<{ id: string, title: string, version: number }>()
+const submitting = ref(false)
+const submittingDialog = useTemplateRef('submittingDialog')
 const saveMessage = computed(() => route.query.tersimpan === 'baru' ? 'Draf RAB berhasil dibuat.'
   : route.query.tersimpan === 'edit' ? 'Perubahan draf RAB berhasil disimpan.' : '')
 
-async function deleteDraft(entry: { id: string, title: string, version: number }) {
+function confirmDelete(entry: { id: string, title: string, version: number }) {
   if (deleting.value) return
-  const name = entry.title || 'RAB tanpa judul'
-  if (!window.confirm(`Hapus draf “${name}”? Draf yang dihapus tidak bisa dikembalikan.`)) return
+  selected.value = entry
+  confirmDialog.value?.showModal()
+}
 
+function confirmSubmit(entry: NonNullable<typeof data.value>['entries'][number]) {
+  selected.value = entry
+  submittingDialog.value?.showModal()
+}
+
+async function submitDraft() {
+  const entry = selected.value
+  if (!entry || submitting.value) return
+  submitting.value = true
+  deleteError.value = ''
+  message.value = ''
+  try {
+    await $fetch(`/api/rab/${entry.id}/submit`, { method: 'POST', body: { version: entry.version } })
+    message.value = 'RAB diajukan untuk review.'
+    clearNuxtData(['home-rab', `draft:/rab/${entry.id}`])
+  } catch {
+    deleteError.value = 'RAB tidak dapat diajukan. Periksa status terbaru dan coba lagi.'
+  } finally {
+    submittingDialog.value?.close()
+    await refresh()
+    submitting.value = false
+  }
+}
+
+async function deleteDraft() {
+  const entry = selected.value
+  if (!entry || deleting.value) return
   deleting.value = entry.id
   deleteError.value = ''
   message.value = ''
   try {
     await $fetch(`/api/rab/${entry.id}`, { method: 'DELETE', body: { version: entry.version } })
     message.value = 'Draf dihapus.'
+    confirmDialog.value?.close()
     clearNuxtData(['home-rab', `draft:/rab/${entry.id}`])
     await refresh()
   } catch (error) {
@@ -43,6 +77,7 @@ async function deleteDraft(entry: { id: string, title: string, version: number }
     } else {
       deleteError.value = 'Draf gagal dihapus. Coba lagi.'
     }
+    confirmDialog.value?.close()
   } finally {
     deleting.value = ''
   }
@@ -81,13 +116,15 @@ async function deleteDraft(entry: { id: string, title: string, version: number }
               <tr v-for="(entry, index) in data.entries" :key="entry.id">
                 <td class="rab-row-number">{{ data.offset + index + 1 }}</td>
                 <td>{{ entry.title || 'RAB tanpa judul' }}</td>
-                <td><span class="draft-label">Draf</span></td>
+                <td><span class="draft-label">{{ rabStatusLabels[entry.status] }}</span></td>
                 <td><time :datetime="entry.updatedAt">{{ date.format(new Date(entry.updatedAt)) }}</time></td>
                 <td>
                   <div class="rab-table-actions">
-                    <NuxtLink class="button subtle" :to="`/rab/${entry.id}`" :aria-label="`Edit ${entry.title || 'RAB tanpa judul'}`">Edit</NuxtLink>
-                    <button class="button remove error" type="button" :disabled="!!deleting"
-                      :aria-label="`Hapus ${entry.title || 'RAB tanpa judul'}`" @click="deleteDraft(entry)">
+                    <NuxtLink v-if="entry.status === 'DRAFT' || entry.status === 'REJECTED' || entry.status === 'REVISION'" class="button subtle" :to="`/rab/${entry.id}`" :aria-label="`Edit ${entry.title || 'RAB tanpa judul'}`">Edit</NuxtLink>
+                    <NuxtLink v-else class="button subtle" :to="`/rab/${entry.id}`">Lihat</NuxtLink>
+                    <button v-if="entry.status === 'DRAFT' || entry.status === 'REJECTED' || entry.status === 'REVISION'" class="button primary" type="button" :disabled="submitting" @click="confirmSubmit(entry)">{{ entry.status === 'DRAFT' ? 'Ajukan' : 'Ajukan Ulang' }}</button>
+                    <button v-if="entry.status === 'DRAFT'" class="button remove error" type="button" :disabled="!!deleting"
+                      :aria-label="`Hapus ${entry.title || 'RAB tanpa judul'}`" @click="confirmDelete(entry)">
                       {{ deleting === entry.id ? 'Menghapus…' : 'Hapus' }}
                     </button>
                   </div>
@@ -97,7 +134,7 @@ async function deleteDraft(entry: { id: string, title: string, version: number }
           </table>
         </div>
         <div class="rab-pagination">
-          <p class="muted" role="status">{{ data.offset + 1 }}–{{ data.offset + data.entries.length }} dari {{ data.total }} draf</p>
+          <p class="muted" role="status">{{ data.offset + 1 }}–{{ data.offset + data.entries.length }} dari {{ data.total }} RAB</p>
           <nav class="pagination" aria-label="Halaman daftar RAB">
             <NuxtLink v-if="data.page > 1" class="button subtle page-arrow" :to="pageLink(data.page - 1)" aria-label="Halaman sebelumnya" no-prefetch>‹</NuxtLink>
             <button v-else class="button subtle page-arrow" type="button" aria-label="Halaman sebelumnya" disabled>‹</button>
@@ -111,6 +148,10 @@ async function deleteDraft(entry: { id: string, title: string, version: number }
         </div>
       </template>
     </section>
+    <ConfirmDialog ref="confirmDialog" title="Hapus draf RAB?" :description="`Draf “${selected?.title || 'RAB tanpa judul'}” dan rinciannya akan dihapus dan tidak dapat dikembalikan.`"
+      confirm-label="Hapus" danger :busy="!!deleting" @cancel="confirmDialog?.close()" @dismiss="confirmDialog?.close()" @confirm="deleteDraft" />
+    <ConfirmDialog ref="submittingDialog" title="Ajukan RAB?" description="Versi yang tersimpan akan dikirim ke Operasional dan Direksi. RAB tidak dapat diedit selama On Review."
+      confirm-label="Ajukan" :busy="submitting" @cancel="submittingDialog?.close()" @dismiss="submittingDialog?.close()" @confirm="submitDraft" />
   </main>
 </template>
 
