@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { emptyAmounts, emptyRabDraft, installations, maxRabItems, maxRabWorks, rabDraftSchema, rabSubtotal, rabTaxSummary, services, variableCosts, type InstallationCode, type RabDraftInput, type RabItemInput, type ServiceCode } from '#shared/rab'
+import { emptyAmounts, emptyRabDraft, fixedVariableCosts, installations, maxRabItems, maxRabWorks, rabDraftSchema, rabSubtotal, rabTaxSummary, services, variableCosts, type InstallationCode, type RabDraftInput, type RabItemInput, type RabTransportItem, type ServiceCode } from '#shared/rab'
 import { rabStatusLabels } from '#shared/rab'
 
 definePageMeta({ middleware: 'admin', layout: 'workspace', key: route => route.path })
@@ -24,6 +24,7 @@ const info = reactive({ title: '', location: '', notes: '', ppn: '' })
 const works = ref<Work[]>([])
 const nidi = ref<Installation[]>([])
 const variable = ref(emptyRabDraft().variable)
+const transport = ref<(RabTransportItem & { key: number })[]>([])
 const legacy = ref<(RabItemInput & { key: number })[]>([])
 const version = ref(0)
 const newDraftId = ref('')
@@ -33,11 +34,13 @@ const servicePicker = useTemplateRef<HTMLElement>('servicePicker')
 const leaveDialog = useTemplateRef('leaveDialog')
 const workDialog = useTemplateRef('workDialog')
 const selectedWorkKey = ref<number>()
+const transportDialog = useTemplateRef('transportDialog')
+const selectedTransportKey = ref<number>()
 let resolveLeave: ((result: boolean | { path: string, query: { tersimpan: string }, replace: boolean }) => void) | undefined
 const dialogError = ref('')
 const dialogMode = ref<'save' | 'leave'>('save')
 const { loggedIn } = useUserSession()
-const draftInput = computed<RabDraftInput>(() => ({ ...info, works: works.value, nidi: nidi.value, variable: variable.value, legacy: legacy.value }))
+const draftInput = computed<RabDraftInput>(() => ({ ...info, works: works.value, nidi: nidi.value, variable: variable.value, transport: transport.value, legacy: legacy.value }))
 const snapshot = computed(() => JSON.stringify(draftInput.value))
 const savedSnapshot = ref('')
 const hasUnsavedChanges = computed(() => !!data.value && snapshot.value !== savedSnapshot.value)
@@ -47,18 +50,38 @@ watch(data, (draft) => {
   Object.assign(info, { title: draft.title, notes: draft.notes, location: draft.location, ppn: draft.ppn ?? '' })
   works.value = draft.works.map(work => ({ key: nextRow++, code: work.code, items: work.items.map(item => ({ ...item, key: nextRow++ })) }))
   nidi.value = draft.nidi.map(item => ({ ...item, key: nextRow++ }))
-  variable.value = {
-    IUPTLS: { ...draft.variable.IUPTLS },
-    SUKET_ESDM: { ...draft.variable.SUKET_ESDM },
-    TRANSPORT: { ...draft.variable.TRANSPORT },
-  }
+  variable.value.IUPTLS = { ...draft.variable.IUPTLS }
+  variable.value.SUKET_ESDM = { ...draft.variable.SUKET_ESDM }
+  transport.value = draft.transport.map(item => ({ ...item, key: nextRow++ }))
   legacy.value = draft.legacy.map(item => ({ ...item, key: nextRow++ }))
   version.value = draft.version
   savedSnapshot.value = snapshot.value
 }, { immediate: true })
 
 const fixedItems = computed(() => works.value.flatMap(work => work.items))
-const itemLimit = computed(() => fixedItems.value.length + nidi.value.length + legacy.value.length >= maxRabItems)
+const itemLimit = computed(() => fixedItems.value.length + nidi.value.length + legacy.value.length + Math.max(0, transport.value.length - 1) >= maxRabItems)
+const transportLimit = computed(() => transport.value.length >= maxRabItems || (transport.value.length > 0 && itemLimit.value))
+
+function addTransport() {
+  if (transportLimit.value) return
+  const key = nextRow++
+  transport.value.push({ ...emptyAmounts(), name: '', remark: '', key })
+  nextTick(() => document.getElementById(`transport-name-${key}`)?.focus())
+}
+
+function removeTransport(key: number) {
+  selectedTransportKey.value = key
+  transportDialog.value?.showModal()
+}
+
+function confirmRemoveTransport() {
+  const index = transport.value.findIndex(item => item.key === selectedTransportKey.value)
+  if (index < 0) return
+  const next = transport.value[index + 1] ?? transport.value[index - 1]
+  transportDialog.value?.close()
+  transport.value.splice(index, 1)
+  nextTick(() => document.getElementById(next ? `transport-name-${next.key}` : 'add-transport')?.focus())
+}
 
 function addWork(code: string) {
   if (works.value.length >= maxRabWorks || !Object.hasOwn(services, code)) return
@@ -93,7 +116,7 @@ function addInstallation(items: Installation[], code: string) {
   items.push({ key: nextRow++, code: installation, name: '', ...emptyAmounts() })
 }
 
-const variableItems = computed(() => [...nidi.value, ...Object.values(variable.value)])
+const variableItems = computed(() => [...nidi.value, variable.value.IUPTLS, variable.value.SUKET_ESDM, ...transport.value])
 const allItems = computed(() => [...fixedItems.value, ...variableItems.value, ...legacy.value])
 const subtotal = computed(() => rabSubtotal(allItems.value))
 const taxSummary = computed(() => rabTaxSummary(allItems.value, info.ppn))
@@ -261,13 +284,24 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || confirmLeave())
         <section class="editor-section" aria-labelledby="variable-title">
           <div class="section-heading"><h2 id="variable-title">B. Variable Cost</h2></div>
           <div class="rab-work">
-            <h3>Biaya Pengurusan NIDI</h3>
+            <h3>1. Biaya Pengurusan NIDI</h3>
             <SearchablePicker label="Tambah rincian NIDI" :options="installations" :disabled="itemLimit" @choose="addInstallation(nidi, $event)" />
             <p v-if="!nidi.length" class="rab-empty muted">Belum ada rincian NIDI.</p>
             <RabInstallationRows v-model="nidi" context="NIDI" />
           </div>
           <p class="rab-empty muted">Biaya berikut opsional. Kosongkan jika tidak diperlukan.</p>
-          <RabCostRow v-for="(label, code) in variableCosts" :key="code" v-model="variable[code]" :label="label" />
+          <RabCostRow v-model="variable.IUPTLS" :label="`2. ${fixedVariableCosts.IUPTLS}`" />
+          <RabCostRow v-model="variable.SUKET_ESDM" :label="`3. ${fixedVariableCosts.SUKET_ESDM}`" />
+          <section class="rab-work" aria-labelledby="transport-title">
+            <div class="subtotal rab-transport-heading"><h3 id="transport-title">4. {{ variableCosts.TRANSPORT }}</h3><output aria-live="off">{{ rabSubtotal(transport) }}</output></div>
+            <p v-if="!transport.length" class="rab-empty muted">Belum ada rincian transportasi dan akomodasi.</p>
+            <RabCostRow v-for="(item, index) in transport" :key="item.key" v-model="transport[index]!" :label="`Rincian ${index + 1}`" hide-unit>
+              <template #description><label class="rab-item-description">Uraian<input :id="`transport-name-${item.key}`" v-model="item.name" maxlength="200"></label><p v-if="item.unit" class="muted">Satuan sebelumnya: {{ item.unit }}</p></template>
+              <template #remark><label class="rab-transport-remark">Keterangan (opsional)<input v-model="item.remark" maxlength="200"></label></template>
+              <template #actions><button v-if="!locked" class="button remove" type="button" :aria-label="`Hapus rincian transportasi ${index + 1}`" @click="removeTransport(item.key)">Hapus</button></template>
+            </RabCostRow>
+            <button v-if="!locked" id="add-transport" class="button subtle rab-transport-add" type="button" :disabled="transportLimit" @click="addTransport">Tambah rincian transportasi</button>
+          </section>
           <div class="subtotal"><span>Subtotal Variable Cost</span><output aria-live="off">{{ rabSubtotal(variableItems) }}</output></div>
         </section>
 
@@ -301,5 +335,7 @@ onBeforeRouteUpdate((to, from) => to.path === from.path || confirmLeave())
       :busy="busy" :error="dialogError" @cancel="cancelDialog" @dismiss="dismissDialog" @confirm="saveAndLeave" />
     <ConfirmDialog ref="workDialog" title="Hapus pekerjaan?" description="Pekerjaan ini beserta seluruh rincian Fixed Cost-nya akan dihapus dari draf."
       confirm-label="Hapus" danger @cancel="cancelRemoveWork" @dismiss="cancelRemoveWork" @confirm="confirmRemoveWork" />
+    <ConfirmDialog ref="transportDialog" title="Hapus rincian transportasi?" description="Rincian ini akan dihapus dari draf dan total transportasi dihitung ulang."
+      confirm-label="Hapus" danger @cancel="transportDialog?.close()" @dismiss="transportDialog?.close()" @confirm="confirmRemoveTransport" />
   </main>
 </template>

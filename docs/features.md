@@ -24,7 +24,7 @@ Dokumen ini merinci kemampuan yang perlu tersedia dan kriteria penerimaannya. ID
 | AC-01.6 | Identitas pembuat RAB tercatat. |
 | AC-01.7 | Admin dapat mencari jenis pekerjaan/layanan dalam dropdown. Setiap pekerjaan yang dipilih menampilkan satu blok Fixed Cost tersendiri; menambah pekerjaan lain tidak mengubah isi blok yang sudah ada. |
 | AC-01.8 | Admin dapat mencari dan menambahkan baris rincian dari katalog yang sama di tiap blok Fixed Cost. Baris yang tidak dipilih tidak muncul; tipe rincian yang sama dapat ditambahkan sebagai baris terpisah, misalnya dua PLTD dengan kapasitas berbeda. |
-| AC-01.9 | Variable Cost tampil sekali per RAB. Admin dapat menambahkan rincian NIDI. Baris IUPTLS, Suket ESDM < 500 kW, serta Transportasi dan Akomodasi tetap tampil dan boleh dikosongkan. |
+| AC-01.9 | Variable Cost tampil sekali per RAB. Admin dapat menambahkan rincian NIDI. Baris IUPTLS dan Suket ESDM < 500 kW opsional. Poin 4 Transportasi dan Akomodasi selalu tampil dan boleh tanpa rincian. |
 | AC-01.10 | Admin dapat menambahkan dan mengisi rincian NIDI meskipun belum ada item Fixed Cost. Menambah, mengubah, atau menghapus item Fixed Cost tidak mengubah rincian NIDI. |
 | AC-01.11 | Dropdown rincian Fixed Cost dan NIDI memakai katalog di bawah. Opsi **Lainnya** membuka isian uraian bebas dan menampilkan isian rincian yang sama seperti pilihan katalog di bagian tersebut. Uraian yang disimpan pada baris Lainnya tidak menambah pilihan baru ke katalog. |
 | AC-01.12 | Setiap baris rincian NIDI, termasuk Lainnya, memiliki isian harga satuan sendiri. Harga pada satu baris dapat berbeda dari harga pada baris lain. |
@@ -33,6 +33,7 @@ Dokumen ini merinci kemampuan yang perlu tersedia dan kriteria penerimaannya. ID
 | AC-01.15 | Daftar RAB menampilkan maksimal 10 draf per halaman. Kolom **No.** melanjutkan urutan antarhalaman, misalnya 1–10 pada halaman pertama dan mulai dari 11 pada halaman kedua. Admin dapat berpindah dengan nomor halaman atau tombol **Sebelumnya** dan **Berikutnya**. |
 | AC-01.16 | Ringkasan biaya menampilkan Subtotal, isian opsional **PPN (%)**, nilai PPN, dan Jumlah Total. Nilai PPN adalah subtotal × persentase PPN; Jumlah Total adalah subtotal ditambah nilai PPN. Jika PPN kosong, jumlah total sama dengan subtotal. Implementasi menerima 0–100% dengan maksimal dua desimal; pembulatan resmi masih terbuka. |
 | AC-01.17 | Form meminta konfirmasi sebelum menyimpan draf atau menghapus pekerjaan/rincian; pemilihan pada dropdown tidak meminta konfirmasi. Setelah penyimpanan berhasil, Admin kembali ke Daftar RAB dan melihat pesan keberhasilan. Jika gagal, form tetap terbuka dengan isiannya. |
+| AC-01.18 | Di bawah poin 4, Admin dapat menambah dan menghapus baris transportasi dengan uraian bebas, volume, harga satuan, dan keterangan opsional. Jumlah per baris dan total transportasi dihitung otomatis. Operasional dan Direksi melihat rincian dan keterangan pada halaman Persetujuan tanpa dapat mengeditnya. Nominal transportasi draf lama tetap terbaca sebagai satu baris awal. |
 
 **Standar dropdown:** Semua dropdown pilihan di aplikasi harus bisa dicari. Pengguna dapat mengetik untuk memfilter opsi, memilih dengan keyboard, dan melihat pesan jika hasilnya kosong. Ini berlaku untuk pilihan jenis pekerjaan dan rincian biaya.
 
@@ -108,6 +109,7 @@ Pilihan tambahan: **Lainnya**. Nama SUTM mengikuti teks pada contoh form dan per
 | AC-03.9 | Pada setiap halaman PDF, kop PITM berada di margin atas, watermark PITM tampil di belakang isi, dan nama serta kontak perusahaan berada di margin bawah. Bagian **Catatan** dimulai di halaman baru setelah tanda tangan, dengan daftar bernomor: keterangan PPN otomatis, DP dan pelunasan, kewajiban pemberi pekerjaan, serta biaya pemeriksaan ulang. PDF lama tetap dapat diunduh dalam bentuk aslinya. |
 | AC-03.10 | Admin dapat mengubah DP dalam rentang 0–100% dengan maksimal dua desimal. Pelunasan dihitung otomatis sebagai sisanya dan tidak memiliki isian tersendiri. Pratinjau mengikuti perubahan; PDF memakai persentase yang terakhir disimpan. Draf yang belum punya nilai DP memakai 50%. |
 | AC-03.11 | Pembuatan, koreksi, dan riwayat penawaran diakses dari menu **Penawaran Harga**. Daftar RAB tetap digunakan untuk aksi RAB, seperti **Ajukan** dan **Ajukan Ulang**. |
+| AC-03.12 | Pada pratinjau dan PDF, rincian transportasi dari RAB diringkas menjadi satu baris Transportasi dan Akomodasi dengan satuan `Ls`, volume `1`, dan total yang sama di harga satuan dan jumlah. Uraian dan keterangan internal tidak tampil. Penawaran dari versi RAB lama tetap memakai data versi tersebut, dan PDF yang sudah terbit tetap utuh. |
 
 **Contoh pengujian lintas fitur:** simpan draf → lanjutkan dan ajukan → tolak tanpa alasan → revisi dan ajukan ulang → Operasional setujui → terbitkan PDF pertama → revisi karena negosiasi → pastikan PDF baru belum bisa dibuat → Direksi setujui → terbitkan PDF kedua → buka dan unduh kedua PDF.
 

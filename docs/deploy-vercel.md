@@ -25,7 +25,7 @@ npm run db:migrate
 
 Contoh di atas untuk terminal macOS **zsh**; input disembunyikan. Jika URL disimpan sementara di `.env`, lindungi file dan jangan pernah commit. Untuk database yang sudah berisi data, lakukan backup dan tinjau setiap migrasi terlebih dahulu; jangan menganggap migrasi otomatis aman untuk data lama.
 
-Buat admin awal pada database yang sama. Gunakan email asli dan password unik 12–128 karakter; input password tidak akan tampil di layar.
+Buat admin awal pada database yang sama. Gunakan email asli dan password unik 4–128 karakter; password panjang lebih aman dan input password tidak akan tampil di layar.
 
 ```sh
 read -rs 'PITM_USER_PASSWORD?Password admin: '; export PITM_USER_PASSWORD; echo

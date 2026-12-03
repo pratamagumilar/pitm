@@ -23,7 +23,7 @@ export default defineEventHandler(async (event) => {
       && works.every((work, index) => existing.works[index]?.code === work.code)
       && existing.items.length === items.length && items.every((item, index) => {
         const saved = existing.items[index]
-        return saved && item.name === saved.name && item.unit === saved.unit
+      return saved && item.name === saved.name && item.unit === saved.unit && item.remark === saved.remark
           && item.kind === saved.kind && item.workPosition === saved.workPosition && item.code === saved.code
           && item.quantity?.toFixed() === saved.quantity?.toFixed()
           && item.unitPrice?.toFixed() === saved.unitPrice?.toFixed()

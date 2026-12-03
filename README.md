@@ -40,4 +40,4 @@ Dengan server lokal berjalan, `npm test` memverifikasi login, izin, siklus draf,
 
 Untuk menguji penerbitan PDF dan urutan surat, jalankan server uji dengan database lokal terpisah bernama `pitm_test` atau `pitm_test_*` yang sudah dimigrasikan. Dengan `DATABASE_URL` dan `PITM_TEST_URL` yang sama, jalankan `PITM_TEST_OFFER=1 npm test`. Uji ini memakai nomor surat pada database uji.
 
-Build produksi dijalankan dengan `node .output/server/index.mjs`; sediakan `DATABASE_URL` dan `NUXT_APP_SECRET` di environment runtime dan gunakan HTTPS. Saat membuat akun produksi, gunakan `NODE_ENV=production` dan pasok `PITM_USER_PASSWORD` (12–128 karakter) lewat environment yang aman.
+Build produksi dijalankan dengan `node .output/server/index.mjs`; sediakan `DATABASE_URL` dan `NUXT_APP_SECRET` di environment runtime dan gunakan HTTPS. Saat membuat akun produksi, gunakan `NODE_ENV=production` dan pasok `PITM_USER_PASSWORD` (4–128 karakter) lewat environment yang aman. Password panjang dan unik tetap disarankan.

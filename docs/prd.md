@@ -20,7 +20,7 @@ Operasional dan Direksi adalah dua role internal. Satu persetujuan dari salah sa
 
 | Area | Hasil yang dibutuhkan |
 | --- | --- |
-| RAB | Admin dapat menyimpan, membuka kembali, dan merevisi draf. Satu RAB dapat memuat beberapa jenis pekerjaan/layanan, masing-masing dengan satu blok Fixed Cost dan item yang ditambahkan sesuai kebutuhan. Satu bagian Variable Cost berlaku untuk seluruh RAB: NIDI punya rincian dinamis; baris lain tampil tetap dan opsional. Format report RAB masih terbuka. |
+| RAB | Admin dapat menyimpan, membuka kembali, dan merevisi draf. Satu RAB dapat memuat beberapa jenis pekerjaan/layanan, masing-masing dengan satu blok Fixed Cost dan item yang ditambahkan sesuai kebutuhan. Satu bagian Variable Cost berlaku untuk seluruh RAB: NIDI dan Transportasi dan Akomodasi punya rincian dinamis. Format report RAB masih terbuka. |
 | Approval RAB | RAB menampilkan status **On Review** setelah diajukan dan tidak bisa diedit saat menunggu. Operasional dan Direksi melihat antrean yang sama. Satu persetujuan cukup. Alasan penolakan opsional; Admin dapat mengedit RAB yang ditolak dan mengajukannya kembali. |
 | Penawaran | Admin membuat PDF Surat Penawaran Harga dari versi RAB yang disetujui dan melengkapi informasi penawaran. Bila negosiasi mengubah RAB, versi revisi harus disetujui sebelum penawaran baru dibuat. PDF yang telah terbit tetap bisa dilihat dan diunduh ulang. |
 | Pilihan Job Order | Job Order tetap terlihat pada pilihan pembuatan dokumen. Form, pengajuan, dan mekanisme bypass Job Order ditunda karena alurnya belum disepakati. |
@@ -57,7 +57,7 @@ Untuk sementara, Admin hanya dapat melihat dan mengelola draf yang dibuatnya sen
 | DEC-011 | Simpan Draf dan Ajukan terpisah. RAB yang ditolak bisa direvisi dan diajukan ulang; alasan penolakan opsional. |
 | DEC-012 | Jika negosiasi mengubah RAB, versi revisi harus disetujui ulang. PDF lama tetap dapat dilihat dan diunduh. Status respons pelanggan di luar MVP 1. |
 | DEC-013 | Penawaran mengambil data dari RAB yang disetujui, dapat dilengkapi dengan data tambahan, dan dihasilkan sebagai PDF. Identitas pembuat RAB, pemberi persetujuan, dan pembuat penawaran dicatat. |
-| DEC-014 | Pemilihan satu jenis pekerjaan/layanan membuat satu blok Fixed Cost. Semua jenis pekerjaan menggunakan katalog detail yang sama untuk MVP 1. Variable Cost muncul sekali, dengan rincian dinamis untuk NIDI dan baris tetap opsional untuk biaya lainnya. |
+| DEC-014 | Pemilihan satu jenis pekerjaan/layanan membuat satu blok Fixed Cost. Semua jenis pekerjaan menggunakan katalog detail yang sama untuk MVP 1. Variable Cost muncul sekali, dengan rincian dinamis untuk NIDI dan Transportasi dan Akomodasi, serta baris tetap opsional untuk IUPTLS dan Suket ESDM. |
 | DEC-015 | NIDI punya isian mandiri di Variable Cost. Isinya tidak diambil dari baris Fixed Cost yang sudah dimasukkan. |
 | DEC-016 | Fixed Cost dan NIDI memakai 19 pilihan rincian instalasi dari contoh form RAB dan opsi Lainnya untuk uraian yang belum ada di katalog. |
 | DEC-017 | Harga satuan NIDI diisi per baris rincian. |
@@ -67,10 +67,11 @@ Untuk sementara, Admin hanya dapat melihat dan mengelola draf yang dibuatnya sen
 | DEC-021 | Penawaran diedit di aplikasi, ditinjau lewat pratinjau, lalu diterbitkan sebagai PDF. Rincian, harga, dan PPN berasal dari versi RAB yang disetujui. Admin menentukan DP dan sistem menghitung pelunasan untuk isi surat; transaksi pembayaran, pengiriman, dan respons klien berada di luar fitur Penawaran. |
 | DEC-022 | Nomor penawaran sementara mengikuti `nomor/11/PITM-BDG/bulan-romawi/tahun`, dengan urutan terus naik dan tanggal terbit WIB. Nomor awal produksi dan format final masih terbuka. |
 | DEC-023 | Koreksi data surat dapat diterbitkan dari versi RAB yang sama tanpa approval ulang. Perubahan rincian/harga harus melalui revisi dan persetujuan ulang. Setiap PDF terbit dipertahankan. |
+| DEC-024 | Rincian Transportasi dan Akomodasi diisi bebas di bawah poin 4 RAB dan dapat dibaca oleh Operasional serta Direksi saat meninjau pengajuan. Penawaran hanya menampilkan totalnya dalam satu baris. |
 
 ## Keputusan terbuka
 
-- **RAB:** form dan alur yang berjalan tetap digunakan untuk sementara. Perubahan berikutnya menunggu rincian kebutuhan; daftar jenis pekerjaan final, tarif PPN otomatis dan pembulatan resmi, format report, serta penomoran jika diperlukan masih terbuka.
+- **RAB:** daftar jenis pekerjaan final, tarif PPN otomatis dan pembulatan resmi, format report, serta penomoran jika diperlukan masih terbuka.
 - **Penawaran:** verifikasi akhir format PDF, format penomoran final, dan nomor awal produksi. Sampel Google Docs menjadi acuan saat ini.
 - **Hak akses:** akses reviewer ke pengajuan yang sudah diputuskan dan hak akses penawaran di luar Admin pemilik RAB.
 

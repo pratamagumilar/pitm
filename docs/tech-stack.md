@@ -14,6 +14,7 @@ Dokumen ini menjadi acuan pilihan teknis MVP 1. Scope, aturan bisnis, dan kriter
 ## Implementasi dan batas sementara
 
 - `RabDraft` menyimpan data umum, persentase PPN, pembuat, dan versi untuk mendeteksi perubahan bersamaan. `RabWork` menyimpan blok layanan; `RabItem` menyimpan rincian Fixed Cost, NIDI, Variable Cost, dan rincian draf lama. Simpan perubahan rincian dalam transaksi.
+- Migrasi `20261203000000_rab_transport_details` mengizinkan beberapa `RabItem` berjenis `TRANSPORT` per RAB dan menambah `remark` opsional. Baris transportasi lama tetap dapat dibaca; snapshot pengajuan dan PDF terbit tidak ditulis ulang.
 - Katalog 19 jenis instalasi dan tiga pilihan layanan awal masih berada dalam kode (`shared/rab.ts`); pengelolaan katalog lewat aplikasi belum tersedia. Daftar RAB memakai pagination 10 baris dan urutan stabil.
 - `RabSubmission` terhubung ke RAB dan reviewer, dengan kunci `(draftId, version)`. Setiap pengajuan menyimpan salinan isi RAB yang tidak berubah saat draf diedit. Keputusan dan status RAB diperbarui dalam satu transaksi; operasi mensyaratkan versi dan status yang cocok agar keputusan bersamaan tidak saling menimpa.
 - `Offer` merujuk ke `RabSubmission` yang disetujui. Koreksi merujuk ke surat sebelumnya tanpa mengubahnya. Pratinjau dan PDF memakai template HTML server yang sama; Chromium merender tanpa JavaScript atau jaringan. PDF terbit disimpan sebagai `BYTEA` di PostgreSQL, maksimal 4 MB per file. Daftar tidak mengambil isi PDF.

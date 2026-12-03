@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { rabDraftSchema, rabSubtotal, rabTaxSummary, services, variableCosts, type RabItemInput } from '#shared/rab'
+import { fixedVariableCosts, rabDraftSchema, rabSubtotal, rabTaxSummary, rabTransportDetails, services, variableCosts, type RabItemInput, type RabTransportItem } from '#shared/rab'
 
 definePageMeta({ layout: 'workspace', middleware: 'reviewer', key: route => route.path })
 useHead({ title: 'Tinjau RAB' })
@@ -8,18 +8,18 @@ const endpoint = `/api/approval/${encodeURIComponent(String(route.params.id))}` 
 const { data, status, error: loadError, refresh } = await useFetch(endpoint)
 const draft = computed(() => rabDraftSchema.safeParse(data.value?.snapshot).data)
 const legacyPpn = computed(() => (data.value?.snapshot as { legacyPpn?: string } | undefined)?.legacyPpn)
-const groups = computed(() => {
+const groups = computed<{ title: string, items: RabItemInput[], transport?: RabTransportItem[] }[]>(() => {
   const rab = draft.value
   if (!rab) return []
-  const variable = Object.entries(rab.variable).map(([code, row]) => ({ ...row, name: variableCosts[code as keyof typeof variableCosts] }))
+  const variable = (Object.keys(fixedVariableCosts) as (keyof typeof fixedVariableCosts)[]).map(code => ({ ...rab.variable[code], name: fixedVariableCosts[code] }))
     .filter(row => row.unit || row.quantity || row.unitPrice)
   return [
     ...rab.works.map((work, index) => ({ title: `A${index + 1}. ${work.name || services[work.code]}`, items: work.items })),
-    { title: 'B. Variable Cost', items: [...rab.nidi.map(row => ({ ...row, name: `NIDI — ${row.name || 'Lainnya'}` })), ...variable] },
+    { title: 'B. Variable Cost', items: [...rab.nidi.map(row => ({ ...row, name: `NIDI — ${row.name || 'Lainnya'}` })), ...variable], transport: rabTransportDetails(rab) },
     ...(rab.legacy.length ? [{ title: 'Rincian draf lama', items: rab.legacy }] : []),
-  ] satisfies { title: string, items: RabItemInput[] }[]
+  ]
 })
-const allItems = computed(() => groups.value.flatMap(group => group.items))
+const allItems = computed(() => groups.value.flatMap(group => [...group.items, ...(group.transport ?? [])]))
 const totals = computed(() => rabTaxSummary(allItems.value, draft.value?.ppn ?? ''))
 const confirmation = useTemplateRef('confirmation')
 const decision = ref<'APPROVED' | 'REJECTED'>('APPROVED')
@@ -68,14 +68,25 @@ async function decide() {
       <p v-if="draft.notes" class="editor-section" style="white-space: pre-wrap; overflow-wrap: anywhere">{{ draft.notes }}</p>
       <section v-for="group in groups" :key="group.title" class="editor-section">
         <h2>{{ group.title }}</h2>
-        <p v-if="!group.items.length" class="muted">Tidak ada rincian.</p>
-        <div v-else class="table-scroll"><table>
+        <p v-if="!group.items.length && !group.transport" class="muted">Tidak ada rincian.</p>
+        <div v-if="group.items.length" class="table-scroll"><table>
           <caption class="sr-only">{{ group.title }}</caption>
           <thead><tr><th scope="col">Uraian</th><th scope="col">Kapasitas / Satuan</th><th scope="col">Volume</th><th scope="col">Harga Satuan (Rp)</th><th scope="col">Jumlah</th></tr></thead>
           <tbody><tr v-for="(row, index) in group.items" :key="index">
             <td>{{ row.name || '—' }}</td><td>{{ row.unit || '—' }}</td><td>{{ row.quantity || '—' }}</td><td>{{ row.unitPrice || '—' }}</td><td>{{ rabSubtotal([row], '—') }}</td>
           </tr></tbody>
         </table></div>
+        <section v-if="group.transport" class="rab-work" aria-labelledby="review-transport-title">
+          <div class="subtotal rab-transport-heading"><h3 id="review-transport-title">4. {{ variableCosts.TRANSPORT }}</h3><strong>{{ rabSubtotal(group.transport) }}</strong></div>
+          <p v-if="!group.transport.length" class="rab-empty muted">Tidak ada rincian transportasi dan akomodasi.</p>
+          <div v-else class="table-scroll"><table>
+            <caption class="sr-only">Rincian transportasi dan akomodasi</caption>
+            <thead><tr><th scope="col">No.</th><th scope="col">Uraian</th><th scope="col">Volume</th><th scope="col">Harga Satuan (Rp)</th><th scope="col">Jumlah</th><th scope="col">Keterangan</th></tr></thead>
+            <tbody><tr v-for="(row, index) in group.transport" :key="index">
+              <td>{{ index + 1 }}</td><td>{{ row.name || '—' }} <small v-if="row.unit">({{ row.unit }})</small></td><td>{{ row.quantity || '—' }}</td><td>{{ row.unitPrice || '—' }}</td><td>{{ rabSubtotal([row], '—') }}</td><td>{{ row.remark || '—' }}</td>
+            </tr></tbody>
+          </table></div>
+        </section>
       </section>
       <section class="editor-section rab-grand-total" aria-labelledby="approval-totals">
         <h2 id="approval-totals">Ringkasan biaya</h2>

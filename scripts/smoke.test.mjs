@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import test from 'node:test'
 import { db } from '../server/utils/db.ts'
 import { makePasswordHash } from '../server/utils/password.ts'
-import { emptyRabDraft, rabSubtotal, rabTaxSummary } from '../shared/rab.ts'
+import { emptyRabDraft, rabDraftSchema, rabSubtotal, rabTaxSummary, rabTransportDetails } from '../shared/rab.ts'
 import { initialOffer, offerContentSchema, offerNumber, offerPaymentTerms, offerTaxNote } from '../shared/offer.ts'
 
 test('login, draf RAB, pengajuan ulang, dan keputusan bersamaan', async (t) => {
@@ -72,14 +72,24 @@ test('login, draf RAB, pengajuan ulang, dan keputusan bersamaan', async (t) => {
   const oldId = randomUUID()
   await client.rabDraft.create({ data: {
     id: oldId, creatorId: owner.id, title: 'Draf format awal', notes: '',
-    items: { create: [{ position: 0, kind: 'LEGACY', name: 'Kabel lama', unit: 'm', quantity: '2', unitPrice: '80' }] },
+    items: { create: [
+      { position: 0, kind: 'LEGACY', name: 'Kabel lama', unit: 'm', quantity: '2', unitPrice: '80' },
+      { position: 1, kind: 'TRANSPORT', name: 'Transportasi dan Akomodasi', unit: 'Ls', quantity: '2', unitPrice: '75' },
+    ] },
   } })
   const oldDraft = await (await request(`/api/rab/${oldId}`, 200, { cookie })).json()
   assert.deepEqual(oldDraft.legacy, [{ name: 'Kabel lama', unit: 'm', quantity: '2', unitPrice: '80' }])
   assert.deepEqual(oldDraft.works, [])
+  assert.deepEqual(oldDraft.transport, [{ name: 'Transportasi dan Akomodasi', unit: 'Ls', quantity: '2', unitPrice: '75', remark: '' }])
   await request(`/api/rab/${oldId}`, 200, { method: 'PUT', cookie, body: { version: oldDraft.version, draft: oldDraft } })
   const reopened = await (await request(`/api/rab/${oldId}`, 200, { cookie })).json()
   assert.deepEqual(reopened.legacy, oldDraft.legacy)
+  assert.deepEqual(reopened.transport, oldDraft.transport)
+  const legacySnapshot = {
+    ...emptyRabDraft(), transport: undefined,
+    variable: { ...oldDraft.variable, TRANSPORT: { unit: 'Ls', quantity: '2', unitPrice: '75' } },
+  }
+  assert.deepEqual(rabTransportDetails(rabDraftSchema.parse(legacySnapshot)), oldDraft.transport)
 
   const pltd = { code: 'PLTD', name: '', unit: '1.500 kVA', quantity: '1,025', unitPrice: '100' }
   const draft = {
@@ -89,8 +99,13 @@ test('login, draf RAB, pengajuan ulang, dan keputusan bersamaan', async (t) => {
       { code: 'KOMISIONING', items: [{ ...pltd, code: 'LAINNYA', name: 'Instalasi uji' }] },
     ],
     nidi: [{ ...pltd, code: 'PLTS', unitPrice: '70' }, { ...pltd, code: 'LAINNYA', name: 'Instalasi NIDI', unitPrice: '90' }],
+    transport: [
+      { name: 'Hotel internal', unit: '', quantity: '2', unitPrice: '500000', remark: 'Dua malam' },
+      { name: 'Transport lokal internal', unit: '', quantity: '1,025', unitPrice: '801', remark: '' },
+    ],
   }
-  draft.variable.TRANSPORT = { unit: 'Ls', quantity: '1', unitPrice: '0' }
+  const transport = [draft.transport[0], { ...draft.transport[1], quantity: '1.025' }]
+  assert.equal(rabSubtotal(transport), 'Rp 1.000.821,025')
   assert.equal(rabSubtotal([pltd]), 'Rp 102,5')
   assert.deepEqual(rabTaxSummary([pltd], draft.ppn), { tax: 'Rp 11,7875', total: 'Rp 114,2875' })
   assert.deepEqual(rabTaxSummary([pltd], ''), { tax: 'Rp 0', total: 'Rp 102,5' })
@@ -103,6 +118,7 @@ test('login, draf RAB, pengajuan ulang, dan keputusan bersamaan', async (t) => {
   await request('/api/rab', 400, { ...create, body: { id, draft: { ...draft, ppn: '100.01' } } })
   await request('/api/rab', 409, { ...create, body: { id, draft: { ...draft, title: 'Isi berbeda' } } })
   await request('/api/rab', 409, { ...create, body: { id, draft: { ...draft, nidi: [] } } })
+  await request('/api/rab', 409, { ...create, body: { id, draft: { ...draft, transport: [{ ...transport[0], remark: 'Berbeda' }, transport[1]] } } })
   await request('/api/rab', 400, { ...create, body: { id, draft: { ...draft, nidi: [{ ...pltd, code: 'INVALID' }] } } })
   await request(`/api/rab/${id}`, 404, { cookie: otherCookie })
   const list = await (await request('/api/rab', 200, { cookie })).json()
@@ -118,6 +134,7 @@ test('login, draf RAB, pengajuan ulang, dan keputusan bersamaan', async (t) => {
   assert.match(listPage, /aria-label="Hapus Panel uji"/)
   const page = await (await request(`/rab/${id}`, 200, { cookie })).text()
   assert.match(page, /Panel uji/)
+  assert.match(page, /4\. Transportasi dan Akomodasi[\s\S]*Rp 1\.000\.821,025[\s\S]*Tambah rincian transportasi/)
 
   const responseCodes = await Promise.all(['Edit A', 'Edit B'].map(title => fetch(new URL(`/api/rab/${id}`, base), {
     method: 'PUT',
@@ -140,7 +157,7 @@ test('login, draf RAB, pengajuan ulang, dan keputusan bersamaan', async (t) => {
   assert.equal(saved.works[0].items[1].unitPrice, '')
   assert.deepEqual(saved.nidi.map(item => [item.code, item.unitPrice]), [['PLTS', '70'], ['LAINNYA', '90']])
   assert.equal(saved.nidi[1].name, 'Instalasi NIDI')
-  assert.equal(saved.variable.TRANSPORT.unitPrice, '0')
+  assert.deepEqual(saved.transport, transport)
   assert.equal(saved.variable.IUPTLS.unitPrice, '')
 
   const removal = { method: 'DELETE', body: { version: saved.version } }
@@ -206,6 +223,9 @@ test('login, draf RAB, pengajuan ulang, dan keputusan bersamaan', async (t) => {
   await request(submitPath, 204, { ...submit, body: { version: edited.version } })
   const current = await (await request(reviewPath, 200, { cookie: approverCookie })).json()
   assert.equal(current.snapshot.title, draft.title)
+  assert.deepEqual(current.snapshot.transport, transport)
+  const reviewed = await (await request(`/persetujuan/${reviewId}`, 200, { cookie: directorCookie })).text()
+  assert.match(reviewed, /4\. Transportasi dan Akomodasi[\s\S]*Rp 1\.000\.821,025[\s\S]*Hotel internal[\s\S]*Dua malam/)
   await request(reviewPath, 409, { ...reject, cookie: directorCookie })
   const decisions = await Promise.all([[approverCookie, 'APPROVED'], [directorCookie, 'REJECTED']].map(([session, decision]) =>
     fetch(new URL(reviewPath, base), {
@@ -252,6 +272,12 @@ test('login, draf RAB, pengajuan ulang, dan keputusan bersamaan', async (t) => {
   assert.match(firstPreview, /\[Tanggal terbit\]/)
   assert.match(firstPreview, /data-offer-field="recipient"/)
   assert.match(firstPreview, /offer-table-scroll/)
+  assert.match(firstPreview, /<td>Transportasi dan Akomodasi<\/td><td>Ls<\/td><td class="amount">1<\/td><td class="amount">Rp 1\.000\.821,025<\/td><td class="amount">Rp 1\.000\.821,025<\/td>/)
+  assert.equal(firstPreview.match(/<td>Transportasi dan Akomodasi<\/td>/g)?.length, 1)
+  assert.doesNotMatch(firstPreview, /Hotel internal|Dua malam|Transport lokal internal/)
+  const approvedItems = [...draft.works.flatMap(work => work.items), ...draft.nidi, ...transport]
+  assert.ok(firstPreview.includes(rabSubtotal(approvedItems)))
+  assert.ok(firstPreview.includes(rabTaxSummary(approvedItems, draft.ppn).total))
   assert.equal(await client.offer.count({ where: { draftId: reviewId } }), 0)
   const content = { ...initialOffer, recipient: 'PT Contoh <Uji>', address: 'Bandung', owner: 'Pemilik Contoh', signer: 'Admin Uji', dpPercent: '30,25' }
   const offerId = randomUUID()

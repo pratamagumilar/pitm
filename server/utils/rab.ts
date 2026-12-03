@@ -1,19 +1,20 @@
-import { emptyRabDraft, installations, services, variableCosts, type InstallationCode, type RabDraftInput, type RabItemInput, type ServiceCode } from '#shared/rab'
+import { emptyRabDraft, fixedVariableCosts, installations, rabTransportDetails, services, type InstallationCode, type RabDraft, type RabDraftInput, type RabItemInput, type RabTransportItem, type ServiceCode } from '#shared/rab'
 import { Prisma } from '../../generated/prisma/client'
 import type { RabCostKind } from '../../generated/prisma/enums'
 
-export function rabValues({ title, location, notes, ppn, works, nidi, variable, legacy }: RabDraftInput) {
-  function costRow(item: RabItemInput, kind: RabCostKind, workPosition: number | null, code: InstallationCode | null, position: number) {
+export function rabValues({ title, location, notes, ppn, works, nidi, variable, transport, legacy }: RabDraft) {
+  function costRow(item: RabItemInput & { remark?: string }, kind: RabCostKind, workPosition: number | null, code: InstallationCode | null, position: number) {
     return {
       position, kind, workPosition, code,
       name: code && code !== 'LAINNYA' ? installations[code] : item.name,
       unit: item.unit,
       quantity: item.quantity ? new Prisma.Decimal(item.quantity) : null,
       unitPrice: item.unitPrice ? new Prisma.Decimal(item.unitPrice) : null,
+      remark: item.remark || null,
     }
   }
   const items: ReturnType<typeof costRow>[] = []
-  function add(item: RabItemInput, kind: RabCostKind, workPosition: number | null = null, code: InstallationCode | null = null) {
+  function add(item: RabItemInput & { remark?: string }, kind: RabCostKind, workPosition: number | null = null, code: InstallationCode | null = null) {
     items.push(costRow(item, kind, workPosition, code, items.length))
   }
 
@@ -21,10 +22,11 @@ export function rabValues({ title, location, notes, ppn, works, nidi, variable, 
     work.items.forEach(item => add(item, 'FIXED', position, item.code))
   })
   nidi.forEach(item => add(item, 'NIDI', null, item.code))
-  for (const kind of Object.keys(variableCosts) as (keyof typeof variableCosts)[]) {
+  for (const kind of Object.keys(fixedVariableCosts) as (keyof typeof fixedVariableCosts)[]) {
     const values = variable[kind]
-    if (Object.values(values).some(value => value !== '')) add({ ...values, name: variableCosts[kind] }, kind)
+    if (Object.values(values).some(value => value !== '')) add({ ...values, name: fixedVariableCosts[kind] }, kind)
   }
+  rabTransportDetails({ variable, transport }).forEach(item => add(item, 'TRANSPORT'))
   legacy.forEach(item => add(item, 'LEGACY'))
 
   return {
@@ -39,7 +41,7 @@ export const draftDetail = {
     select: { decision: true, reason: true, decidedAt: true, reviewer: { select: { name: true } } } },
   works: { orderBy: { position: 'asc' }, select: { position: true, code: true, name: true } },
   items: { orderBy: { position: 'asc' }, select: {
-    position: true, kind: true, workPosition: true, code: true, name: true, unit: true, quantity: true, unitPrice: true,
+    position: true, kind: true, workPosition: true, code: true, name: true, unit: true, quantity: true, unitPrice: true, remark: true,
   } },
 } satisfies Prisma.RabDraftSelect
 
@@ -66,6 +68,9 @@ export function serializeRabDraft(record: NonNullable<Awaited<ReturnType<typeof 
         break
       case 'NIDI':
         draft.nidi.push({ ...item, code: row.code as InstallationCode })
+        break
+      case 'TRANSPORT':
+        draft.transport.push({ ...item, remark: row.remark ?? '' })
         break
       case 'LEGACY':
         draft.legacy.push(item)

@@ -13,12 +13,12 @@ const password = demoAccounts ? '1234' : process.env.PITM_USER_PASSWORD
 const input = credentialsSchema.extend({
   name: z.string().trim().min(1).max(120),
   role: z.enum(roles),
-  password: demoAccounts ? z.literal('1234') : z.string().min(12).max(128),
+  password: demoAccounts ? z.literal('1234') : z.string().min(4).max(128),
 }).safeParse({ email, name, role, password })
 
 if (!input.success) {
   console.error('Gunakan npm run user:create -- EMAIL NAMA [ADMIN|OPERASIONAL|DIREKSI].')
-  if (!demoAccounts) console.error('Atur PITM_USER_PASSWORD (12–128 karakter).')
+  if (!demoAccounts) console.error('Atur PITM_USER_PASSWORD (4–128 karakter).')
   process.exit(1)
 }
 

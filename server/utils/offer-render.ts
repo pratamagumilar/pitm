@@ -1,5 +1,5 @@
 import { offerContentSchema, offerPaymentTerms, offerTaxNote } from '#shared/offer'
-import { rabDraftSchema, rabSubtotal, rabTaxSummary, services, variableCosts } from '#shared/rab'
+import { rabDraftSchema, rabSubtotal, rabTaxSummary, services, variableCosts, type RabAmounts, type RabItemInput } from '#shared/rab'
 import type { H3Event } from 'h3'
 
 function escapeHtml(text: string) {
@@ -25,24 +25,28 @@ export async function renderOffer(input: unknown, snapshot: unknown, number?: st
     return `<span data-offer-field="${key}" data-fallback="${fallback}">${escapeHtml(fields[key] || fallback)}</span>`
   }
   const rab = rabDraftSchema.parse(snapshot)
-  const groupRows = [
+  const groups: { name: string, items: (RabItemInput & { details?: RabAmounts[] })[] }[] = [
     ...rab.works.map(work => ({ name: `Fixed Cost — ${work.name || services[work.code]}`, items: work.items })),
     { name: 'Variable Cost', items: [
       ...rab.nidi.map(item => ({ ...item, name: `Pengurusan NIDI — ${item.name || 'Lainnya'}` })),
-      ...Object.entries(rab.variable).filter(([, item]) => item.unit || item.quantity || item.unitPrice)
+      ...Object.entries(rab.variable).filter(([code, item]) => (code !== 'TRANSPORT' || !rab.transport?.length) && (item.unit || item.quantity || item.unitPrice))
         .map(([code, item]) => ({ ...item, name: variableCosts[code as keyof typeof variableCosts] })),
+      ...(rab.transport?.length ? [{ name: variableCosts.TRANSPORT, unit: 'Ls', quantity: '1', unitPrice: '', details: rab.transport }] : []),
     ] },
     { name: 'Rincian RAB lama', items: rab.legacy },
-  ].filter(group => group.items.length > 0)
-  const items = groupRows.flatMap(group => group.items)
+  ]
+  const groupRows = groups.filter(group => group.items.length > 0)
+  const items = groupRows.flatMap(group => group.items.flatMap(item => item.details ?? [item]))
   const totals = rabTaxSummary(items, rab.ppn)
   const [header, footer, watermark] = await Promise.all(['header', 'footer', 'watermark'].map(name => useStorage('assets:server').getItemRaw<Buffer>(`offer/${name}.jpeg`)))
   const watermarkUrl = watermark ? `url(data:image/jpeg;base64,${Buffer.from(watermark).toString('base64')})` : 'none'
   const letterhead = header ? `<img alt="PITM" style="display:block;width:100%;height:auto" src="data:image/jpeg;base64,${Buffer.from(header).toString('base64')}">` : '<strong>PT Pemeriksa Instalasi Tegangan Menengah (PITM)</strong>'
   const contact = footer ? `<img alt="Kontak PT Pemeriksa Instalasi Tegangan Menengah" style="display:block;width:100%;height:auto" src="data:image/jpeg;base64,${Buffer.from(footer).toString('base64')}">` : ''
   const rows = groupRows.map(group => `<tr class="group"><th colspan="6" scope="rowgroup">${escapeHtml(group.name)}</th></tr>${group.items.map((item, index) => {
-    const price = item.unitPrice ? `Rp ${rupiah.format(BigInt(item.unitPrice))}` : '—'
-    return `<tr><td>${index + 1}</td><td>${escapeHtml(item.name || '—')}</td><td>${escapeHtml(item.unit || '—')}</td><td class="amount">${escapeHtml(item.quantity.replace('.', ',') || '—')}</td><td class="amount">${price}</td><td class="amount">${rabSubtotal([item], '—')}</td></tr>`
+    // Sum details directly: their total can contain fractional Rupiah even if each price is whole.
+    const amount = rabSubtotal(item.details ?? [item], '—')
+    const price = item.details ? amount : item.unitPrice ? `Rp ${rupiah.format(BigInt(item.unitPrice))}` : '—'
+    return `<tr><td>${index + 1}</td><td>${escapeHtml(item.name || '—')}</td><td>${escapeHtml(item.unit || '—')}</td><td class="amount">${escapeHtml(item.quantity.replace('.', ',') || '—')}</td><td class="amount">${price}</td><td class="amount">${amount}</td></tr>`
   }).join('')}`).join('')
 
   const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Surat Penawaran Harga</title><style>

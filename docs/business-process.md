@@ -31,17 +31,19 @@ flowchart TD
 
    Saat menambah rincian Fixed Cost atau NIDI, Admin dapat mencari jenis instalasi di katalog yang sama atau memilih **Lainnya** dan menulis uraian sendiri.
 
+   Di bawah poin 4 **Transportasi dan Akomodasi**, Admin menambah atau menghapus baris biaya dengan uraian bebas, volume, harga satuan, dan keterangan opsional. Sistem menghitung jumlah per baris dan mengisi total poin 4.
+
 4. Admin dapat mengisi persentase PPN pada ringkasan biaya lalu mengonfirmasi penyimpanan draf. Setelah berhasil, Admin kembali ke Daftar RAB dan dapat membuka kembali draf pada sesi berikutnya. Menyimpan draf tidak mengirim RAB untuk ditinjau.
 5. Admin memilih **Ajukan**. Pengajuan tahap ini tidak mensyaratkan isian form yang lengkap. RAB berstatus **On Review** dan tidak bisa diedit selama menunggu keputusan.
 
 ## 2. Putuskan pengajuan
 
-1. Operasional dan Direksi melihat antrean yang sama. Keduanya dapat memilih **Setujui** atau **Tolak**. Keputusan sah pertama yang tersimpan berlaku; identitas pemberi keputusan dicatat.
+1. Operasional dan Direksi melihat antrean yang sama. Saat meninjau RAB, keduanya dapat membaca rincian dan keterangan di bawah poin 4 **Transportasi dan Akomodasi**, lalu memilih **Setujui** atau **Tolak**. Keputusan sah pertama yang tersimpan berlaku; identitas pemberi keputusan dicatat.
 2. Jika pengajuan ditolak, alasan boleh kosong. Admin dapat mengedit RAB di form yang sama dan mengajukannya kembali. Versi dan keputusan sebelumnya tetap tersimpan.
 
 ## 3. Buat penawaran
 
-1. Admin membuka menu **Penawaran Harga**, memilih RAB yang disetujui, lalu melengkapi penerima, alamat, pemilik instalasi, penandatangan, serta redaksi surat. Admin dapat mengubah DP dari nilai awal 50%; pelunasan dihitung otomatis sebagai sisanya. Lokasi, rincian, harga, dan PPN diambil dari versi RAB tersebut.
+1. Admin membuka menu **Penawaran Harga**, memilih RAB yang disetujui, lalu melengkapi penerima, alamat, pemilik instalasi, penandatangan, serta redaksi surat. Admin dapat mengubah DP dari nilai awal 50%; pelunasan dihitung otomatis sebagai sisanya. Lokasi, rincian, harga, dan PPN diambil dari versi RAB tersebut. Transportasi dan Akomodasi tampil sebagai satu baris total tanpa rincian internal.
 2. Admin memeriksa pratinjau langsung saat mengisi surat, menyimpan draf, lalu menekan **Terbitkan PDF**. Sistem menetapkan nomor dan tanggal terbit, mencatat pembuatnya, dan menyimpan PDF untuk dilihat atau diunduh ulang.
 3. Admin menyampaikan surat di luar aplikasi. DP dan pelunasan ditampilkan sebagai ketentuan pada surat; transaksi pembayaran dan respons klien tidak dicatat di menu ini.
 4. Koreksi data atau redaksi surat dari versi RAB yang sama dapat diterbitkan tanpa approval ulang. PDF lama tetap ada di riwayat.

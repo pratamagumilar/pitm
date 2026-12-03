@@ -34,9 +34,13 @@ export const installations = {
   LAINNYA: 'Lainnya',
 } as const
 
-export const variableCosts = {
+export const fixedVariableCosts = {
   IUPTLS: 'Biaya Pengurusan IUPTLS',
   SUKET_ESDM: 'Biaya Pengurusan Suket ESDM < 500 kW',
+} as const
+
+export const variableCosts = {
+  ...fixedVariableCosts,
   TRANSPORT: 'Transportasi dan Akomodasi',
 } as const
 
@@ -51,6 +55,7 @@ const amounts = z.object({
 })
 const itemSchema = amounts.extend({ name: z.string().trim().max(200) })
 const installationItem = itemSchema.extend({ code: installationCode })
+const transportItem = itemSchema.extend({ remark: z.string().trim().max(200).default('') })
 
 export const rabDraftSchema = z.object({
   title: z.string().trim().max(160),
@@ -60,13 +65,18 @@ export const rabDraftSchema = z.object({
   works: z.array(z.object({ code: serviceCode, name: z.string().max(200).optional(), items: z.array(installationItem).max(maxRabItems) })).max(maxRabWorks),
   nidi: z.array(installationItem).max(maxRabItems),
   variable: z.record(variableCode, amounts),
+  transport: z.array(transportItem).max(maxRabItems).optional(),
   legacy: z.array(itemSchema).max(maxRabItems),
 }).refine(draft => draft.legacy.length + draft.nidi.length
+  // The first detail replaces the old fixed row, even in drafts already at the item limit.
+  + Math.max(0, (draft.transport?.length ?? 0) - 1)
   + draft.works.reduce((total, work) => total + work.items.length, 0) <= maxRabItems)
 
 export type RabDraftInput = z.input<typeof rabDraftSchema>
+export type RabDraft = z.output<typeof rabDraftSchema>
 export type RabAmounts = z.input<typeof amounts>
 export type RabItemInput = z.input<typeof itemSchema>
+export type RabTransportItem = z.output<typeof transportItem>
 export type InstallationCode = z.infer<typeof installationCode>
 export type ServiceCode = z.infer<typeof serviceCode>
 
@@ -74,11 +84,17 @@ export function emptyAmounts(): RabAmounts {
   return { unit: '', quantity: '', unitPrice: '' }
 }
 
-export function emptyRabDraft(): RabDraftInput {
+export function emptyRabDraft(): RabDraftInput & { transport: RabTransportItem[] } {
   return {
-    title: '', location: '', notes: '', ppn: '', works: [], nidi: [], legacy: [],
+    title: '', location: '', notes: '', ppn: '', works: [], nidi: [], transport: [], legacy: [],
     variable: { IUPTLS: emptyAmounts(), SUKET_ESDM: emptyAmounts(), TRANSPORT: emptyAmounts() },
   }
+}
+
+export function rabTransportDetails(draft: Pick<RabDraft, 'transport' | 'variable'>): RabTransportItem[] {
+  if (draft.transport?.length) return draft.transport
+  const old = draft.variable.TRANSPORT
+  return old.unit || old.quantity || old.unitPrice ? [{ ...old, name: variableCosts.TRANSPORT, remark: '' }] : []
 }
 
 const numberFormat = new Intl.NumberFormat('id-ID')

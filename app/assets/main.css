@@ -187,7 +187,10 @@ dialog h2 { margin-bottom: 1rem; }
 .rab-cost-row legend { padding: 0; color: var(--accent); font-size: 0.8125rem; font-weight: 750; overflow-wrap: anywhere; }
 .rab-cost-fields { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.65fr) minmax(0, 1fr) minmax(0, 0.9fr) auto; gap: 0.55rem; align-items: end; }
 .rab-cost-fields input { min-width: 0; }
+.rab-cost-fields--no-unit { grid-template-columns: minmax(0, 0.65fr) minmax(0, 1fr) minmax(0, 0.9fr) auto; }
 .rab-item-description { margin-bottom: 0.55rem; }
+.rab-transport-heading { padding-top: 0; }
+.rab-transport-add, .rab-transport-remark { margin-top: 0.55rem; }
 .rab-line-total { display: grid; gap: 0.45rem; align-self: stretch; font-size: 0.875rem; font-weight: 700; }
 .rab-line-total output { display: flex; min-height: 2.75rem; align-items: center; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .rab-grand-total { background: var(--accent-light); border-color: var(--accent); }
